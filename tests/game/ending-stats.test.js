@@ -181,9 +181,9 @@ const SOURCE_ROWS = {
   fight_moves: (db, s, at) =>
     db
       .prepare(
-        "INSERT INTO fight_moves (fight_id, created_at, title, brief, difficulty, tests, status) VALUES (?, ?, 't', 'b', 1, '[]', 'open')",
+        "INSERT INTO fight_moves (save_id, fight_id, kind, created_at, title, brief, difficulty, tier, attempts_max, tests, status) VALUES (?, ?, 'combat', ?, 't', 'b', 1, 5, 1, '[]', 'open')",
       )
-      .run(fight(db, s, at(0)), at(10)),
+      .run(s, fight(db, s, at(0)), at(10)),
 };
 
 function attempt(db, saveId, when) {

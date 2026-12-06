@@ -99,7 +99,7 @@ test('the state line gives place, health, gold, quests, fight, stamina, and hono
   const { db, saveId } = install();
   assert.equal(
     stateLine(db, saveId),
-    `[game] at ${L1} (L1) | HP 12/12 | 0 gold | quests 0/${QUESTS.length}, rung 1 | no fight | stamina fresh | honor 0`,
+    `[game] at ${L1} (L1) | HP 12/12 | 0 gold | quests 0/${QUESTS.length}, rung 1 | no fight | JS last offered 0 prompts ago | stamina fresh | honor 0`,
   );
 });
 
@@ -109,7 +109,7 @@ test('the state line stays in English labels for a Ukrainian save, and shows an 
   hurtInFight(db, saveId);
   assert.equal(
     stateLine(db, saveId),
-    `[game] at ${L1} (L1) | HP 6/12 | 15 gold | quests 0/${QUESTS.length}, rung 1 | fight: hero 6/12 HP vs ${goodWorld().npcs.N1.name} 14/14 HP | stamina fresh | honor 0`,
+    `[game] at ${L1} (L1) | HP 6/12 | 15 gold | quests 0/${QUESTS.length}, rung 1 | fight: hero 6/12 HP vs ${goodWorld().npcs.N1.name} 14/14 HP | JS last offered 0 prompts ago | stamina fresh | honor 0`,
   );
 });
 
@@ -184,4 +184,16 @@ test('the line points at the rung to play, then says the road is unfinished, onc
     stateLine(db, saveId),
     new RegExp(`\\| quests ${QUESTS.length}/${QUESTS.length}, road ahead still being built \\|`),
   );
+});
+
+test('the state line shows an open gated action and flags JS overdue after 8 prompts without a JS task', () => {
+  const { db, saveId } = install();
+  db.prepare('UPDATE heroes SET prompt_count = 7 WHERE save_id = ?').run(saveId);
+  assert.match(stateLine(db, saveId), /\| JS last offered 7 prompts ago \|/);
+  db.prepare('UPDATE heroes SET prompt_count = 8 WHERE save_id = ?').run(saveId);
+  assert.match(stateLine(db, saveId), /\| JS last offered 8 prompts ago: JS overdue, offer a JS task \|/);
+  db.prepare(
+    "INSERT INTO fight_moves (save_id, kind, created_at, title, brief, difficulty, tier, attempts_max, attempts_used, tests, status) VALUES (?, 'action', 't', 'Sneak', 'b', 2, 4, 3, 1, '[]', 'open')",
+  ).run(saveId);
+  assert.match(stateLine(db, saveId), /\| gated action 1 open, tier 4, 2 tries left \|/);
 });

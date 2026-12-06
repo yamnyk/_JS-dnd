@@ -56,6 +56,10 @@ export function runChecked({ entry, args = [], input = '', timeoutMs, lang = 'en
       expected: clip(String(render(parsed.expected, lang))),
       got: clip(String(render(parsed.got, lang))),
       message: oneLine(render(parsed.message, lang)),
+      // Count mode (hidden tests): how many passed out of how many, and nothing about the tests themselves.
+      ...(Number.isInteger(parsed.passed) && Number.isInteger(parsed.total)
+        ? { passed: parsed.passed, total: parsed.total }
+        : {}),
     };
   } catch {
     return failure('error', 'check.unreadable.message', {}, lang);

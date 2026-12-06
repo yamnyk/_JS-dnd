@@ -178,6 +178,17 @@ export function beginFight(
   });
 }
 
+// While an advanced move is open the fight waits: the player uses their attempts, and the move itself ends the
+// turn (a sure hit on a pass, a lost turn when the attempts run out or the move is dropped).
+function assertNoOpenMove(db, fight) {
+  const move = db.prepare("SELECT id FROM fight_moves WHERE fight_id = ? AND status = 'open'").get(fight.id);
+  if (move) {
+    throw new Error(
+      `Move ${move.id} is still open, so the fight waits. Run: node game/cli.js move check ${move.id}, or give it up with: node game/cli.js move drop ${move.id}.`,
+    );
+  }
+}
+
 export function heroAttack(
   db,
   saveId,
@@ -186,6 +197,7 @@ export function heroAttack(
   return inTransaction(db, () => {
     const fight = openFight(db, saveId);
     if (!fight) throw new Error('No fight in progress.');
+    assertNoOpenMove(db, fight);
     const hero = getHero(db, saveId);
     const stats = heroStats(hero, modifiers);
     let enemyHp = fight.enemy_hp;
@@ -259,6 +271,7 @@ export function fleeFight(db, saveId) {
   return inTransaction(db, () => {
     const fight = openFight(db, saveId);
     if (!fight) throw new Error('No fight in progress.');
+    assertNoOpenMove(db, fight);
     logFightStep(db, fight.id, { actor: 'hero', action: 'flee', detail: 'the hero runs' });
     endFight(db, fight.id, 'fled');
     setHp(db, saveId, fight.hero_hp);

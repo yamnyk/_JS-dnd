@@ -23,7 +23,26 @@ export function stateOf(db, fightId, extras = {}) {
   };
 }
 
+// The open advanced move or gated action of the save, if any, with the attempts left. Never the tests.
+export function openMove(db, saveId) {
+  const m = db
+    .prepare("SELECT * FROM fight_moves WHERE save_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1")
+    .get(saveId);
+  return m
+    ? {
+        moveId: m.id,
+        kind: m.kind,
+        title: m.title,
+        tier: m.tier,
+        attemptsLeft: m.attempts_max - m.attempts_used,
+        file: `player/move-${m.id}.js`,
+      }
+    : null;
+}
+
 export function getFightState(db, saveId) {
   const f = openFight(db, saveId);
-  return f ? stateOf(db, f.id) : null;
+  if (!f) return null;
+  const move = openMove(db, saveId);
+  return stateOf(db, f.id, move?.kind === 'combat' ? { move } : {});
 }

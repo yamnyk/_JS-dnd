@@ -4,7 +4,8 @@ export default {
   'language.changed': 'The language is now {name}.',
 
   // The starter file of a combat move.
-  'move.stub.title': 'Combat move: {title}',
+  'move.stub.title': 'Move: {title}',
+  'move.stub.attempts': 'Attempts: {attempts}.',
   'move.stub.export': 'Export a function named solve.',
   'move.stub.code': 'your code here',
 

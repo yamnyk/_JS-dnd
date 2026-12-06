@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { proposeMove, checkMove } from '../../game/moves.js';
-import { beginFight } from '../../game/combat-engine.js';
+import { proposeMove, checkMove, dropMove } from '../../game/moves.js';
+import { beginFight, heroAttack, fleeFight } from '../../game/combat-engine.js';
+import { rollForMove } from '../../game/boosted-roll.js';
+import { ATTEMPTS } from '../../game/gates.js';
 import { createSave, createHeroFromChoices } from '../../game/hero.js';
 import { setSetting, fillWorld } from '../../game/world.js';
 import { setLanguage } from '../../game/i18n.js';
@@ -28,6 +30,7 @@ const problem = (overrides = {}) => ({
   title: 'Add two numbers',
   brief: 'Write solve(a, b) that returns the sum.\nIt must work for negatives.',
   difficulty: 1,
+  tier: 5,
   tests: TESTS,
   reference: 'export function solve(a, b) { return a + b; }',
   ...overrides,
@@ -50,10 +53,12 @@ function inFight() {
   return { db, saveId, playerDir, start };
 }
 
-test('proposing needs an open fight, a valid problem, and no other open move, and writes nothing otherwise', () => {
+test('proposing needs a valid problem and tier, and no other open move, and writes nothing otherwise', () => {
   const { db, saveId, playerDir, start } = inFight();
-  assert.throws(() => proposeMove(db, saveId, problem(), { playerDir }), /no fight/i);
   start();
+  for (const tier of [undefined, 0, 6, 2.5, '3']) {
+    assert.throws(() => proposeMove(db, saveId, problem({ tier }), { playerDir }), /tier/);
+  }
   assert.throws(() => proposeMove(db, saveId, problem({ tests: TESTS.slice(0, 1) }), { playerDir }), /3 to 12/);
   assert.throws(
     () => proposeMove(db, saveId, problem({ reference: 'export function solve() { return 0; }' }), { playerDir }),
@@ -69,7 +74,8 @@ test('a good proposal stores the hidden tests, writes a stub, and returns only t
   const { db, saveId, playerDir, start } = inFight();
   start();
   const proposal = proposeMove(db, saveId, problem(), { playerDir });
-  assert.deepEqual(Object.keys(proposal).sort(), ['brief', 'file', 'moveId', 'title']);
+  assert.deepEqual(Object.keys(proposal).sort(), ['attempts', 'brief', 'file', 'kind', 'moveId', 'tier', 'title']);
+  assert.deepEqual([proposal.kind, proposal.tier, proposal.attempts], ['combat', 5, 1]);
   assert.match(readFileSync(proposal.file, 'utf8'), /export function solve/);
   const row = db.prepare('SELECT * FROM fight_moves WHERE id = ?').get(proposal.moveId);
   assert.deepEqual([row.status, row.difficulty], ['open', 1]);
@@ -164,7 +170,8 @@ test('the move stub is written in the language of the save, with the code part u
     proposeMove(english.db, english.saveId, problem(), { playerDir: english.playerDir }).file,
     'utf8',
   );
-  assert.match(en, /^\/\/ Combat move: Add two numbers\n/);
+  assert.match(en, /^\/\/ Move: Add two numbers\n/);
+  assert.match(en, /\/\/ Attempts: 1\./);
   assert.match(en, /\/\/ Export a function named solve\./);
   assert.match(en, /\/\/ your code here/);
 
@@ -175,9 +182,115 @@ test('the move stub is written in the language of the save, with the code part u
     proposeMove(ukrainian.db, ukrainian.saveId, problem(), { playerDir: ukrainian.playerDir }).file,
     'utf8',
   );
-  assert.match(uk, /^\/\/ Бойовий прийом: Add two numbers\n/);
+  assert.match(uk, /^\/\/ Прийом: Add two numbers\n/);
   assert.match(uk, /\/\/ Експортуй функцію з назвою `solve`\./);
   assert.match(uk, /\/\/ твій код тут/);
-  assert.doesNotMatch(uk, /Combat move|Export a function|your code here/);
+  assert.doesNotMatch(uk, /Move:|Attempts|Export a function|your code here/);
   assert.match(uk, /export function solve\(\) \{/);
+});
+
+const GOOD = 'export function solve(a, b) { return a + b; }';
+const HALF = 'export function solve(a, b) { return a === 1 ? 3 : 0; }';
+
+test('every tier gets its attempts: a failed check with attempts left keeps the move open and shows only a count', () => {
+  for (const tier of [1, 2, 3, 4, 5]) {
+    const { db, saveId, playerDir } = inFight();
+    const { moveId, file, attempts } = proposeMove(db, saveId, problem({ tier }), { playerDir });
+    assert.equal(attempts, ATTEMPTS[tier]);
+    writeFileSync(file, HALF);
+    for (let used = 1; used < attempts; used++) {
+      const result = checkMove(db, saveId, moveId, { playerDir });
+      assert.equal(result.moveStatus, 'open');
+      assert.equal(result.attemptsLeft, attempts - used);
+      assert.deepEqual([result.check.passed, result.check.total], [1, 3]);
+      assert.equal(`${result.check.expected}${result.check.got}`, '');
+      assert.doesNotMatch(JSON.stringify(result.check), /solve\(|10|-3/);
+    }
+    const last = checkMove(db, saveId, moveId, { playerDir });
+    assert.equal(last.moveStatus, 'failed', `tier ${tier}`);
+    assert.equal(last.attemptsLeft, 0);
+    assert.throws(() => checkMove(db, saveId, moveId, { playerDir }), /already/);
+  }
+});
+
+test('a thrown error in a hidden test is shown, never the test input', () => {
+  const { db, saveId, playerDir } = inFight();
+  const { moveId, file } = proposeMove(db, saveId, problem({ tier: 1 }), { playerDir });
+  writeFileSync(file, "export function solve(a) { if (a === 10) throw new Error('boom'); return 3; }");
+  const result = checkMove(db, saveId, moveId, { playerDir });
+  assert.equal(result.check.status, 'error');
+  assert.match(result.check.message, /boom/);
+  assert.equal(result.check.passed, 1);
+});
+
+test('out of combat a move is a gated action: a pass wins it, and nothing in a fight changes', () => {
+  const { db, saveId, playerDir } = inFight();
+  const proposal = proposeMove(db, saveId, problem({ tier: 2 }), { playerDir });
+  assert.deepEqual([proposal.kind, proposal.attempts], ['action', 8]);
+  const row = db.prepare('SELECT * FROM fight_moves WHERE id = ?').get(proposal.moveId);
+  assert.deepEqual([row.fight_id, row.save_id], [null, saveId]);
+  writeFileSync(proposal.file, GOOD);
+  const result = checkMove(db, saveId, proposal.moveId, { playerDir });
+  assert.equal(result.moveStatus, 'won');
+  assert.equal(result.fight, undefined);
+  assert.equal(count(db, 'fights'), 0);
+});
+
+test('in a fight the whole move is one turn: failed attempts with tries left give the enemy nothing', () => {
+  const { db, saveId, playerDir, start } = inFight();
+  start();
+  const { moveId, file } = proposeMove(db, saveId, problem({ tier: 4 }), { playerDir });
+  writeFileSync(file, HALF);
+  const logLength = () => db.prepare('SELECT COUNT(*) AS n FROM fight_log').get().n;
+  const before = logLength();
+  checkMove(db, saveId, moveId, { playerDir });
+  checkMove(db, saveId, moveId, { playerDir });
+  assert.equal(logLength(), before);
+  assert.throws(() => heroAttack(db, saveId), /still open/);
+  assert.throws(() => fleeFight(db, saveId), /still open/);
+  const last = checkMove(db, saveId, moveId, { playerDir, rng: script([15, 20], [4, 6]) });
+  assert.equal(last.moveStatus, 'failed');
+  assert.equal(last.fight.hero.hp, 8);
+});
+
+test('dropping a move fails it: a lost turn in a fight, a plain failure out of combat', () => {
+  const fight = inFight();
+  fight.start();
+  const combat = proposeMove(fight.db, fight.saveId, problem({ tier: 1 }), { playerDir: fight.playerDir });
+  const dropped = dropMove(fight.db, fight.saveId, combat.moveId, { rng: script([15, 20], [4, 6]) });
+  assert.equal(dropped.moveStatus, 'failed');
+  assert.equal(dropped.fight.hero.hp, 8);
+
+  const calm = inFight();
+  const action = proposeMove(calm.db, calm.saveId, problem({ tier: 1 }), { playerDir: calm.playerDir });
+  assert.deepEqual(dropMove(calm.db, calm.saveId, action.moveId), { moveStatus: 'failed', kind: 'action' });
+  assert.throws(() => dropMove(calm.db, calm.saveId, action.moveId), /already/);
+});
+
+test('a passed gated action earns one roll: advantage keeps the higher d20, a bonus adds 2 per tier', () => {
+  const { db, saveId, playerDir } = inFight();
+  const first = proposeMove(db, saveId, problem({ tier: 3 }), { playerDir });
+  assert.throws(() => rollForMove(db, saveId, first.moveId, { mode: 'advantage' }), /not passed/);
+  writeFileSync(first.file, GOOD);
+  checkMove(db, saveId, first.moveId, { playerDir });
+  assert.throws(() => rollForMove(db, saveId, first.moveId, { mode: 'luck' }), /advantage/);
+  const adv = rollForMove(db, saveId, first.moveId, { mode: 'advantage', rng: script([4, 20], [17, 20]) });
+  assert.deepEqual([adv.results, adv.total], [[4, 17], 17]);
+  assert.throws(() => rollForMove(db, saveId, first.moveId, { mode: 'bonus' }), /already/);
+
+  const second = proposeMove(db, saveId, problem({ tier: 3 }), { playerDir });
+  writeFileSync(second.file, GOOD);
+  checkMove(db, saveId, second.moveId, { playerDir });
+  const bonus = rollForMove(db, saveId, second.moveId, { mode: 'bonus', rng: script([10, 20]) });
+  assert.deepEqual([bonus.bonus, bonus.total], [6, 16]);
+  assert.equal(count(db, 'dice_rolls'), 2);
+});
+
+test('a fight move earns no roll: its pass already landed the hit', () => {
+  const { db, saveId, playerDir, start } = inFight();
+  start();
+  const { moveId, file } = proposeMove(db, saveId, problem(), { playerDir });
+  writeFileSync(file, GOOD);
+  checkMove(db, saveId, moveId, { playerDir, rng: script([1, 20], [3, 8], [2, 20]) });
+  assert.throws(() => rollForMove(db, saveId, moveId, { mode: 'bonus' }), /fight move/);
 });

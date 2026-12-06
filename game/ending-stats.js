@@ -32,7 +32,7 @@ const TIMESTAMP_QUERIES = [
   'SELECT started_at AS t FROM fights WHERE save_id = ?1',
   'SELECT ended_at AS t FROM fights WHERE save_id = ?1 AND ended_at IS NOT NULL',
   'SELECT l.created_at AS t FROM fight_log l JOIN fights f ON f.id = l.fight_id WHERE f.save_id = ?1',
-  'SELECT m.created_at AS t FROM fight_moves m JOIN fights f ON f.id = m.fight_id WHERE f.save_id = ?1',
+  'SELECT created_at AS t FROM fight_moves WHERE save_id = ?1',
 ];
 
 function allTimestamps(db, saveId) {

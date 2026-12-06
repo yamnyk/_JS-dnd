@@ -4,7 +4,8 @@ import { worldStatus, getSetting, look } from './world.js';
 import { getProgress } from './quests.js';
 import { QUESTS } from '../quests/index.js';
 import { ladderStatus } from '../quests/curriculum.js';
-import { getFightState } from './fight-state.js';
+import { getFightState, openMove } from './fight-state.js';
+import { jsPractice } from './js-practice.js';
 import { currentStamina } from './stamina.js';
 import { readVitals } from './vitals.js';
 import { countItems } from './inventory.js';
@@ -49,6 +50,9 @@ export function resumeState(db, saveId) {
     quests: questsPart(getProgress(db, saveId)),
     tasks: openTasksSummary(db, saveId),
     fight: getFightState(db, saveId),
+    // The open advanced move or gated action, with the attempts left, and how long ago a JS task was offered.
+    move: openMove(db, saveId),
+    js: jsPractice(db, saveId),
     honor: getHonor(db, saveId),
     stamina: { band, collapsed, mental, ...(collapsed ? { hours } : {}) },
     vitals: found ? { ...readVitals(db, saveId), items: countItems(db, saveId) } : null,
@@ -60,7 +64,7 @@ export function resumeState(db, saveId) {
 // One short line per player prompt, so the Master does not spend a tool call to recheck the basics.
 // Null until the hero and the world exist.
 export function stateLine(db, saveId) {
-  const { hero, here, quests, tasks, fight, honor, stamina, vitals } = resumeState(db, saveId);
+  const { hero, here, quests, tasks, fight, move, js, honor, stamina, vitals } = resumeState(db, saveId);
   if (!hero || !here) return null;
   // The labels are English in every language: the Master reads this line, the player never does.
   const parts = [
@@ -81,6 +85,12 @@ export function stateLine(db, saveId) {
     fight
       ? `fight: hero ${fight.hero.hp}/${fight.hero.hpMax} HP vs ${fight.enemy.name} ${fight.enemy.hp}/${fight.enemy.hpMax} HP`
       : 'no fight',
+    ...(move
+      ? [
+          `${move.kind === 'combat' ? 'move' : 'gated action'} ${move.moveId} open, tier ${move.tier}, ${move.attemptsLeft} tries left`,
+        ]
+      : []),
+    ...(js ? [`JS last offered ${js.since} prompts ago${js.overdue ? ': JS overdue, offer a JS task' : ''}`] : []),
     `stamina ${stamina.collapsed ? `collapsed for ${stamina.hours}h` : stamina.band}`,
     `honor ${honor}`,
   ];

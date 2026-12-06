@@ -117,6 +117,7 @@ test('a move checked twice at once applies one sure hit and refuses the second',
       title: 'Add',
       brief: 'Write solve(a, b).',
       difficulty: 1,
+      tier: 5,
       tests: [
         { args: [1, 2], expected: 3 },
         { args: [2, 2], expected: 4 },
@@ -156,6 +157,7 @@ test('a second proposal that waited for the lock is refused while the first move
     title: 'Add',
     brief: 'Write solve(a, b).',
     difficulty: 1,
+    tier: 5,
     tests: [
       { args: [1, 2], expected: 3 },
       { args: [2, 2], expected: 4 },
@@ -166,9 +168,9 @@ test('a second proposal that waited for the lock is refused while the first move
   const result = await whileLocked(dbPath, 'propose', { problem, playerDir }, (holder) =>
     holder
       .prepare(
-        "INSERT INTO fight_moves (fight_id, created_at, title, brief, difficulty, tests, status) VALUES (?, 'now', 't', 'b', 1, '[]', 'open')",
+        "INSERT INTO fight_moves (save_id, fight_id, kind, created_at, title, brief, difficulty, tier, attempts_max, tests, status) VALUES (?, ?, 'combat', 'now', 't', 'b', 1, 5, 1, '[]', 'open')",
       )
-      .run(fight.fightId),
+      .run(saveId, fight.fightId),
   );
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stderr, /already an open move/i);

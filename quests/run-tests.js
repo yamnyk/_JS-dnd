@@ -6,7 +6,10 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
-const [playerPath] = process.argv.slice(2);
+const [playerPath, mode] = process.argv.slice(2);
+// In count mode every test runs and only the number that passed goes back, never an input or an expected value:
+// the player sees how close they are without reading the hidden tests.
+const countMode = mode === '--count';
 // The first stdin line is the result token, the rest is the tests JSON.
 const stdin = readFileSync(0, 'utf8');
 const cut = stdin.indexOf('\n');
@@ -42,12 +45,36 @@ try {
     if (typeof mod.solve !== 'function') {
       emit({ status: 'error', message: part('check.missingSolve.message') });
     } else {
+      if (countMode) {
+        let passed = 0;
+        let threw = null;
+        for (const { args, expected } of tests) {
+          try {
+            if (isDeepStrictEqual(await mod.solve(...structuredClone(args)), expected)) passed++;
+          } catch (error) {
+            threw ??= error;
+          }
+        }
+        const total = tests.length;
+        emit(
+          passed === total
+            ? { status: 'pass', passed, total }
+            : threw
+              ? {
+                  status: 'error',
+                  passed,
+                  total,
+                  message: part('check.solveThrew.message', { message: firstLine(threw) }),
+                }
+              : { status: 'fail', passed, total },
+        );
+      }
       let outcome = {
         status: 'pass',
         expected: part('check.pass.everyTest'),
         got: part('check.pass.everyTest'),
       };
-      for (const { args, expected } of tests) {
+      for (const { args, expected } of countMode ? [] : tests) {
         let got;
         try {
           got = await mod.solve(...structuredClone(args));
@@ -65,7 +92,7 @@ try {
           break;
         }
       }
-      emit(outcome);
+      if (!countMode) emit(outcome);
     }
   }
 } catch (error) {

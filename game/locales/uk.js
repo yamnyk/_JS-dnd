@@ -5,7 +5,8 @@ export default {
   'language.changed': 'Мову змінено на {name}.',
 
   // Стартовий файл бойового прийому.
-  'move.stub.title': 'Бойовий прийом: {title}',
+  'move.stub.title': 'Прийом: {title}',
+  'move.stub.attempts': 'Кількість спроб: {attempts}.',
   'move.stub.export': 'Експортуй функцію з назвою `solve`.',
   'move.stub.code': 'твій код тут',
 

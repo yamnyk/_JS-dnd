@@ -366,4 +366,41 @@ DROP TABLE inventory_items;
 ALTER TABLE inventory_items_new RENAME TO inventory_items;
 `,
   },
+  {
+    // JS gates. A move no longer needs a fight: kind 'action' is a gated action out of combat (sneak, climb,
+    // charm), so fight_moves is rebuilt with a nullable fight_id and its own save_id. Every move and JS errand
+    // has a tier (1 easiest to 5 hardest) and a number of attempts (game/gates.js). Rows from before keep their
+    // one-shot behaviour: tier 5, one attempt. The hero counts the player's prompts so the [game] line can say
+    // how long ago the last JS task was offered.
+    version: 17,
+    sql: `
+CREATE TABLE fight_moves_new (
+  id INTEGER PRIMARY KEY,
+  save_id INTEGER NOT NULL REFERENCES saves (id),
+  fight_id INTEGER REFERENCES fights (id),
+  kind TEXT NOT NULL CHECK (kind IN ('combat', 'action')),
+  created_at TEXT NOT NULL,
+  title TEXT NOT NULL,
+  brief TEXT NOT NULL,
+  difficulty INTEGER NOT NULL CHECK (difficulty BETWEEN 1 AND 5),
+  tier INTEGER NOT NULL CHECK (tier BETWEEN 1 AND 5),
+  attempts_max INTEGER NOT NULL,
+  attempts_used INTEGER NOT NULL DEFAULT 0,
+  tests TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open', 'won', 'failed')),
+  rolled_at TEXT
+);
+INSERT INTO fight_moves_new (id, save_id, fight_id, kind, created_at, title, brief, difficulty, tier, attempts_max, attempts_used, tests, status)
+  SELECT m.id, f.save_id, m.fight_id, 'combat', m.created_at, m.title, m.brief, m.difficulty, 5, 1, 0, m.tests, m.status
+  FROM fight_moves m JOIN fights f ON f.id = m.fight_id;
+DROP TABLE fight_moves;
+ALTER TABLE fight_moves_new RENAME TO fight_moves;
+ALTER TABLE side_tasks ADD COLUMN tier INTEGER;
+ALTER TABLE side_tasks ADD COLUMN attempts_max INTEGER;
+ALTER TABLE side_tasks ADD COLUMN attempts_used INTEGER NOT NULL DEFAULT 0;
+UPDATE side_tasks SET tier = 1, attempts_max = 1000000 WHERE kind = 'js';
+ALTER TABLE heroes ADD COLUMN prompt_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE heroes ADD COLUMN last_js_prompt INTEGER NOT NULL DEFAULT 0;
+`,
+  },
 ];

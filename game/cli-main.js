@@ -37,7 +37,8 @@ import { readFileSync } from 'node:fs';
 import { setSetting, fillWorld, worldStatus, getSetting, look, go, talk } from './world.js';
 import { lintVoice } from './voice.js';
 import { warnNpc, beginFight, heroAttack, fleeFight, getFightState } from './combat-engine.js';
-import { proposeMove, checkMove } from './moves.js';
+import { proposeMove, checkMove, dropMove } from './moves.js';
+import { rollForMove } from './boosted-roll.js';
 import { SKELETON } from '../world/skeleton.js';
 import { touchWindow, currentStamina } from './stamina.js';
 import {
@@ -82,7 +83,8 @@ const USAGE = `Commands:
   side propose --data -   (problem JSON on stdin) | side check <id>
   fight begin (--npc <slot> | --improv "<name>") --tier <weak|normal|tough> --aggressor <hero|npc> [--quest <id>]
   fight attack | fight flee | fight state
-  move propose --data -   (problem JSON on stdin) | move check <moveId>
+  move propose --data -   (problem JSON on stdin, with tier 1-5; works in a fight or out of combat)
+  move check <moveId> | move drop <moveId> | move roll <moveId> <advantage|bonus>
   quest list [all] | quest start <id> | quest check <id> | quest progress
   quest judge <id> <clean|cheated> ["<note>"]
   quest style <id> | quest style-decline <id>
@@ -120,6 +122,8 @@ const BLOCKED_WHEN_COLLAPSED = new Set([
   'fight flee',
   'move propose',
   'move check',
+  'move drop',
+  'move roll',
   'quest start',
   'quest check',
   'quest judge',
@@ -563,6 +567,12 @@ function main() {
           ok: true,
           ...checkMove(db, currentSaveId(), toInt(rest[0], 'moveId'), { timeoutMs, modifiers: tiredness }),
         });
+      } else if (sub === 'drop') {
+        arity(rest, 1, 1, 'move drop <moveId>');
+        out({ ok: true, ...dropMove(db, currentSaveId(), toInt(rest[0], 'moveId'), { modifiers: tiredness }) });
+      } else if (sub === 'roll') {
+        arity(rest, 2, 2, 'move roll <moveId> <advantage|bonus>');
+        out({ ok: true, ...rollForMove(db, currentSaveId(), toInt(rest[0], 'moveId'), { mode: rest[1] }) });
       } else fail(USAGE);
       break;
     }

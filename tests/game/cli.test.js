@@ -609,6 +609,7 @@ const MOVE_PROBLEM = {
   title: 'Add two numbers',
   brief: 'Write solve(a, b) that returns the sum.',
   difficulty: 1,
+  tier: 5,
   tests: [
     { args: [1, 2], expected: 3 },
     { args: [2, 2], expected: 4 },
@@ -666,6 +667,26 @@ test('an advanced move: propose from stdin, then a correct solution wins and a w
   writeFileSync(second.json.file, 'export function solve(a, b) { return a - b; }');
   const lost = run('move', 'check', String(second.json.moveId));
   assert.deepEqual([lost.json.moveStatus, lost.json.fight.enemy.hp], ['failed', 26]);
+});
+
+test('a gated action out of combat: tier attempts, a count-only failure, drop, and one boosted roll', () => {
+  const { run, runInput } = readyGame();
+  const proposal = runInput(JSON.stringify({ ...MOVE_PROBLEM, tier: 2 }), 'move', 'propose', '--data', '-');
+  assert.equal(proposal.status, 0, proposal.stderr);
+  assert.deepEqual([proposal.json.kind, proposal.json.attempts], ['action', 8]);
+  writeFileSync(proposal.json.file, 'export function solve(a, b) { return a === 1 ? 3 : 0; }');
+  const miss = run('move', 'check', String(proposal.json.moveId));
+  assert.deepEqual([miss.json.moveStatus, miss.json.attemptsLeft, miss.json.check.passed], ['open', 7, 1]);
+  assert.doesNotMatch(miss.stdout, /solve\(/);
+  writeFileSync(proposal.json.file, 'export function solve(a, b) { return a + b; }');
+  assert.equal(run('move', 'check', String(proposal.json.moveId)).json.moveStatus, 'won');
+  const roll = run('move', 'roll', String(proposal.json.moveId), 'bonus');
+  assert.equal(roll.json.bonus, 4);
+  assert.equal(run('move', 'roll', String(proposal.json.moveId), 'advantage').status, 1);
+  assert.equal(run('move', 'roll', String(proposal.json.moveId), 'luck').status, 1);
+
+  const next = runInput(JSON.stringify({ ...MOVE_PROBLEM, tier: 1 }), 'move', 'propose', '--data', '-');
+  assert.equal(run('move', 'drop', String(next.json.moveId)).json.moveStatus, 'failed');
 });
 
 test('a bad move problem is rejected with a readable error and nothing stored', () => {

@@ -16,8 +16,8 @@ const columns = (db, table) =>
     .all()
     .map((c) => c.name);
 
-test('migration 16 is the last one and adds the detour column, the three invention tables, and the rewards ledger', () => {
-  assert.equal(MIGRATIONS.at(-1).version, 16);
+test('migration 16 adds the detour column, the three invention tables, and the rewards ledger', () => {
+  assert.ok(MIGRATIONS.some((m) => m.version === 16));
   const db = freshDb();
   assert.ok(columns(db, 'heroes').includes('detour_id'));
   assert.deepEqual(columns(db, 'detours'), [
@@ -52,6 +52,9 @@ test('migration 16 is the last one and adds the detour column, the three inventi
     'status',
     'created_at',
     'closed_at',
+    'tier',
+    'attempts_max',
+    'attempts_used',
   ]);
   assert.deepEqual(columns(db, 'rewards'), [
     'id',
@@ -137,7 +140,7 @@ test('migration 16 keeps every item a save already had, with its name, source, a
   raw.close();
 
   const db = openGameDb(path);
-  assert.equal(db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get().v, 16);
+  assert.equal(db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get().v, MIGRATIONS.at(-1).version);
   const items = db
     .prepare('SELECT id, name, source, quest_id, created_at, revoked_at FROM inventory_items ORDER BY id')
     .all()

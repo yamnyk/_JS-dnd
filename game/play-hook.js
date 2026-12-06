@@ -7,6 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultGameDbPath, openGameDb } from './db.js';
 import { resumeState, stateLine } from './resume.js';
+import { countPrompt } from './js-practice.js';
 import { updateStatus } from './update-check.js';
 import { effectiveLanguage, t } from './i18n.js';
 
@@ -81,6 +82,12 @@ function run() {
   if (!save) return;
 
   if (payload.hook_event_name === 'UserPromptSubmit') {
+    // Each player prompt is counted for the JS drift stat. A busy or older database only skips the count.
+    try {
+      countPrompt(db, save.id);
+    } catch {
+      // The line below still goes out.
+    }
     const line = stateLine(db, save.id);
     if (line) process.stdout.write(`${line}\n${voiceReminder()}`);
   } else if (payload.hook_event_name === 'SessionStart') {
