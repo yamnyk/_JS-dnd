@@ -41,14 +41,21 @@ A D&D-style adventure played in the terminal where every quest is a JS task. Pub
 ## Hero vitals
 
 - Health, gold, and items live in SQLite (`game/vitals.js`, `game/inventory.js`). The status line shows them above the stamina bar (`game/hero-line.js`). Max HP is the class hit die plus the CON modifier (`game/hero-stats.js`, `game/rules.js`).
-- Gold and items are paid by `judgeQuest` and the fight engine, and taken back by `revokeSolve`. Nothing else writes them.
+- Gold and items are paid by `judgeQuest`, the fight engine, the Master's `reward` commands (`game/rewards.js`), and a passed JS errand (`checkSideQuest` pays difficulty x `GOLD_PER_COMPLEXITY` through the rewards ledger), and taken back by `revokeSolve`. Nothing else writes them.
 
 ## Invented content
 
 - The 6 places and 7 people are the spine, not a limit. The Master invents places as detours (`game/detours.js`): the hero keeps their real map place and gets a `detour_id` while off the map, so rest, quests, and the status bar keep working. `go` from a detour leaves it. A tamper reset or a lost fight brings the hero back to the map and keeps the invented places.
 - Every invented name and text goes through `game/improv.js` (limits of 50 per kind, no slot lookalikes, no invisible characters, banned phrases per language). Invented content never opens a rung, solves a ladder quest, or unlocks the ending.
 - People are `game/improv-npcs.js` (`npc invent`, `talk "<name>"`). Rewards are `game/rewards.js` (`reward gold|item|list`): the Master decides what to give, the scripts only range-check and log every grant. Improvised fights are `fight begin --improv`: no warnings, no knockout, no automatic item.
-- Errands are `game/side-tasks.js` (`side add story|list|done|drop`, open tasks capped at 50). JS side quests are `game/side-quests.js` (`side propose --data -`, `side check <id>`): the hidden problem comes from `side-smith`, the player's file is `player/side-<id>.js`, and a pass closes the task and nothing else. The hook, `resume`, and the status line read tasks through `game/side-tasks.js` only: `game/side-quests.js` runs player code and they must never import it.
+- Every errand is a JS side quest: `game/side-quests.js` (`side propose --data -`, `side check <id>`), the hidden problem comes from `side-smith`, the player's file is `player/side-<id>.js`, and a pass closes the task and pays gold by difficulty. `game/side-tasks.js` lists, closes, and drops tasks (`side list|done|drop`, open tasks capped at 50); story errands can no longer be added and `side done` exists only for the ones older saves hold. The hook, `resume`, and the status line read tasks through `game/side-tasks.js` only: `game/side-quests.js` runs player code and they must never import it.
+
+## JS gates
+
+- One tier table for advanced moves, gated actions, and JS errands: `game/gates.js` (tier 1 to 5 gives 10, 8, 5, 3, 1 attempts; the flat bonus is 2 x tier). The Master picks the tier, the smith picks the difficulty.
+- `game/moves.js`: a move in a fight is kind `combat`, out of combat it is a gated action (kind `action`). The fight waits while a move is open. Player checks run the hidden tests in count mode (`runMoveTests(..., { count: true })`, `quests/run-tests.js --count`): the result says how many passed, never an input or an expected value.
+- `move roll <id> advantage|bonus` (`game/boosted-roll.js`) gives a passed gated action one roll through `rollAndLog`, so the sealed dice files stay untouched.
+- `game/js-practice.js`: the hook counts player prompts on the hero, `move propose` and `side propose` mark a JS offer, and the `[game]` line shows the gap and `JS overdue` after 8 prompts.
 
 ## Session start
 

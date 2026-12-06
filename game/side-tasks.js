@@ -6,7 +6,7 @@ import { effectiveLanguage } from './i18n.js';
 import { LIMITS, checkText, findByName } from './improv.js';
 import { defaultPlayerDir } from './quests.js';
 
-// Errands the Master makes up: story tasks, which have no verdict (the Master closes them when the story
+// Errands the Master makes up. New errands are always JS side quests; story tasks, which have no verdict (the Master closes them when the story
 // says they are done). They are never quests: they do not open a rung, count toward the ladder, or unlock
 // the ending. A task stands where the hero stood when it was made (a detour, or the map), and may name the
 // invented person who gave it. This module imports nothing that depends on the sealed dice files, so the
@@ -37,20 +37,22 @@ export const shapeTask = (row) => ({
   status: row.status,
   place: row.place_name ?? null,
   giver: row.giver_name ?? null,
-  ...(row.kind === 'js' ? { file: sideFile(row.id) } : {}),
+  ...(row.kind === 'js'
+    ? { file: sideFile(row.id), tier: row.tier, attemptsLeft: row.attempts_max - row.attempts_used }
+    : {}),
   createdAt: row.created_at,
   closedAt: row.closed_at,
 });
 
 // What resume and the Master read: no status or times, those are always "open" and never matter.
-const slim = ({ id, kind, title, brief, place, giver, file }) => ({
+const slim = ({ id, kind, title, brief, place, giver, file, tier, attemptsLeft }) => ({
   id,
   kind,
   title,
   brief,
   place,
   giver,
-  ...(file ? { file } : {}),
+  ...(file ? { file, tier, attemptsLeft } : {}),
 });
 
 export const rawTask = (db, saveId, id) =>

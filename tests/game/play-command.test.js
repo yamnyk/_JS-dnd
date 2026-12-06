@@ -433,7 +433,7 @@ test('the brief tells the Master the map is the spine, not a limit, and how to s
   assert.ok(section.includes('node game/cli.js detour leave'));
   assert.ok(section.includes('node game/cli.js detour show'));
   assert.match(section, /go <exit>/);
-  assert.match(section, /counts as a quest/i);
+  assert.match(section, /counts as a ladder quest/i);
   assert.match(section, /spaceship/i);
 });
 
@@ -490,14 +490,16 @@ test('the brief teaches improvised fights: the command, the rules that differ, a
   assert.ok(beyond.includes('fight begin --improv'));
 });
 
-test('the brief has the Master save errands with side add story, close them, and keep them out of the ladder', () => {
+test('the brief makes every errand a JS side quest with a tier, drops story errands, and keeps errands out of the ladder', () => {
   const beyond = skill.slice(skill.indexOf('## Beyond the map'), skill.indexOf('## Read when it comes up'));
-  assert.ok(beyond.includes('node game/cli.js side add story'));
-  assert.match(beyond, /side done/);
+  assert.equal(beyond.includes('side add story'), false);
+  assert.match(beyond, /always a JS side quest/);
+  assert.match(beyond, /tier/);
   assert.match(beyond, /side drop/);
   assert.match(beyond, /side list/);
-  assert.doesNotMatch(beyond, /narration only/i);
-  assert.match(beyond, /never.*(open a rung|count)/is);
+  assert.match(beyond, /JS overdue/);
+  assert.match(beyond, /never opens a rung/);
+  assert.match(beyond, /pays gold by its difficulty by itself/);
 });
 
 test('side-smith runs on sonnet with only Bash, submits through side propose, and never reports the answer', () => {
@@ -509,6 +511,7 @@ test('side-smith runs on sonnet with only Bash, submits through side propose, an
   assert.ok(smith.includes("node game/cli.js side propose --data - <<'EOF'"));
   assert.match(smith, /3 to 12/);
   assert.match(smith, /difficulty/);
+  assert.match(smith, /tier/);
   assert.match(smith, /giver/);
   assert.match(smith, /60 characters/);
   assert.match(smith, /400 characters/);

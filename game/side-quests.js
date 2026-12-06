@@ -6,11 +6,15 @@ import { defaultPlayerDir } from './quests.js';
 import { effectiveLanguage, t } from './i18n.js';
 import { LIMITS, checkText } from './improv.js';
 import { requireReady, resolveGiver, assertTaskRoom, rawTask, shapeTask } from './side-tasks.js';
+import { ATTEMPTS, checkTier } from './gates.js';
+import { markJsOffered } from './js-practice.js';
+import { grantGold } from './rewards.js';
+import { GOLD_PER_COMPLEXITY } from './vitals.js';
 
 // JS side quests: a small problem the Master has written (through the side-smith subagent) for an errand,
-// checked by the same hidden-test runner the advanced moves use. A pass closes the side quest and nothing
-// else: it is not a ladder quest, so it never opens a rung, and what it pays is the Master's call through the
-// reward commands. This module runs the player's code, so the resume state and the play hook never import it.
+// checked by the same hidden-test runner the advanced moves use. Every errand is one of these. Its tier sets the
+// attempts (game/gates.js). A pass closes the side quest and pays gold by difficulty through the rewards ledger,
+// and the Master may add more. It is not a ladder quest, so it never opens a rung. This module runs the player's code, so the resume state and the play hook never import it.
 const now = () => new Date().toISOString();
 const comment = (text) =>
   text
@@ -29,6 +33,7 @@ function precheck(db, saveId, problem) {
     title: checkText('Title', problem.title, LIMITS.title, lang),
     brief: checkText('Brief', problem.brief, LIMITS.brief, lang),
     npcId: resolveGiver(db, saveId, problem.giver),
+    tier: checkTier(problem.tier),
   };
 }
 
@@ -47,32 +52,45 @@ export function proposeSideQuest(db, saveId, problem, { playerDir = defaultPlaye
   // The row and the stub are one unit: if the file cannot be written the row is rolled back, and
   // a file the player already has under that name is kept as side-<id>.old.js, never overwritten.
   return inTransaction(db, () => {
-    const { hero, lang, title, brief, npcId } = precheck(db, saveId, problem);
+    const { hero, lang, title, brief, npcId, tier } = precheck(db, saveId, problem);
+    const attempts = ATTEMPTS[tier];
     assertTaskRoom(db, saveId);
     const taskId = Number(
       db
         .prepare(
-          `INSERT INTO side_tasks (save_id, detour_id, npc_id, kind, title, brief, difficulty, tests, status, created_at)
-           VALUES (?, ?, ?, 'js', ?, ?, ?, ?, 'open', ?)`,
+          `INSERT INTO side_tasks (save_id, detour_id, npc_id, kind, title, brief, difficulty, tier, attempts_max, tests, status, created_at)
+           VALUES (?, ?, ?, 'js', ?, ?, ?, ?, ?, ?, 'open', ?)`,
         )
-        .run(saveId, hero.detourId, npcId, title, brief, problem.difficulty, JSON.stringify(problem.tests), now())
-        .lastInsertRowid,
+        .run(
+          saveId,
+          hero.detourId,
+          npcId,
+          title,
+          brief,
+          problem.difficulty,
+          tier,
+          attempts,
+          JSON.stringify(problem.tests),
+          now(),
+        ).lastInsertRowid,
     );
+    markJsOffered(db, saveId);
     mkdirSync(playerDir, { recursive: true });
     const file = join(playerDir, `side-${taskId}.js`);
     const temp = `${file}.tmp`;
     writeFileSync(
       temp,
-      `${comment(t(lang, 'side.stub.title', { title }))}\n${comment(brief)}\n${comment(t(lang, 'move.stub.export'))}\nexport function solve() {\n  ${comment(t(lang, 'move.stub.code'))}\n}\n`,
+      `${comment(t(lang, 'side.stub.title', { title }))}\n${comment(brief)}\n${comment(t(lang, 'move.stub.attempts', { attempts }))}\n${comment(t(lang, 'move.stub.export'))}\nexport function solve() {\n  ${comment(t(lang, 'move.stub.code'))}\n}\n`,
     );
     if (existsSync(file)) renameSync(file, join(playerDir, `side-${taskId}.old.js`));
     renameSync(temp, file);
-    return { taskId, file, title, brief };
+    return { taskId, tier, attempts, file, title, brief };
   });
 }
 
-// Runs the player's solve() against the hidden tests. A pass closes the side quest as done; anything else
-// (wrong, error, timeout, missing file) leaves it open for another try.
+// Runs the player's solve() against the hidden tests and uses one attempt. A pass closes the side quest as done
+// and pays difficulty x GOLD_PER_COMPLEXITY gold, logged in the rewards ledger. A failed check with attempts left
+// keeps it open and says only how many tests passed; the last failed attempt fails the errand.
 export function checkSideQuest(db, saveId, taskId, { playerDir = defaultPlayerDir(), timeoutMs } = {}) {
   const readTask = () => {
     const row = rawTask(db, saveId, taskId);
@@ -92,11 +110,31 @@ export function checkSideQuest(db, saveId, taskId, { playerDir = defaultPlayerDi
   const check = runMoveTests(join(playerDir, `side-${taskId}.js`), tests, {
     ...(timeoutMs ? { timeoutMs } : {}),
     lang: effectiveLanguage(db, saveId),
+    count: true,
   });
-  if (check.status !== 'pass') return { taskStatus: 'open', check, task: shapeTask(rawTask(db, saveId, taskId)) };
   return inTransaction(db, () => {
-    readTask();
-    db.prepare("UPDATE side_tasks SET status = 'done', closed_at = ? WHERE id = ?").run(now(), taskId);
-    return { taskStatus: 'done', check, task: shapeTask(rawTask(db, saveId, taskId)) };
+    const row = readTask();
+    const used = row.attempts_used + 1;
+    const attemptsLeft = row.attempts_max - used;
+    db.prepare('UPDATE side_tasks SET attempts_used = ? WHERE id = ?').run(used, taskId);
+    const result = (taskStatus, extra = {}) => ({
+      taskStatus,
+      check,
+      attemptsLeft,
+      ...extra,
+      task: shapeTask(rawTask(db, saveId, taskId)),
+    });
+    if (check.status === 'pass') {
+      db.prepare("UPDATE side_tasks SET status = 'done', closed_at = ? WHERE id = ?").run(now(), taskId);
+      const paid = grantGold(db, saveId, {
+        amount: row.difficulty * GOLD_PER_COMPLEXITY,
+        reason: `Paid for passing JS side quest ${taskId}`,
+        taskId,
+      });
+      return result('done', { paid: paid.reward.amount, gold: paid.gold });
+    }
+    if (attemptsLeft > 0) return result('open');
+    db.prepare("UPDATE side_tasks SET status = 'failed', closed_at = ? WHERE id = ?").run(now(), taskId);
+    return result('failed');
   });
 }

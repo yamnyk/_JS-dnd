@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openGameDb } from '../../game/db.js';
+import { addStoryTask } from '../../game/side-tasks.js';
 import { sealDice } from '../../game/integrity.js';
 import { count, markSolved, markSolvedBefore, rungQuests } from './helpers.js';
 import { checkQuest, judgeQuest } from '../../game/quests.js';
@@ -360,6 +361,10 @@ function readyGame() {
   assert.equal(fill.status, 0, fill.stderr);
   return game;
 }
+
+// Story errands can no longer be added from the command line; older saves still hold them. This writes one the
+// way an older version did.
+const legacyStory = (game, title, brief, giver) => addStoryTask(game.db(), 1, { title, brief, giver });
 
 test('rules lists the standard races with bonuses, the classes, and the point buy table', () => {
   const { run } = install();
@@ -1616,24 +1621,12 @@ test('fight begin takes exactly one of --npc and --improv, and still needs tier 
   assert.equal(game.run('fight', 'state').json.fight, null);
 });
 
-test('side add story, list, done and drop run an errand from start to finish, with its giver shown by talk', () => {
+test('story errands from older saves still list, close and drop, with their giver shown by talk', () => {
   const game = readyGame();
   assert.equal(game.run('npc', 'invent', 'Cook Marta', 'Round and loud.', 'Shouts kindly.').status, 0);
-  const added = game.run(
-    'side',
-    'add',
-    'story',
-    'Find the lost ladle',
-    'It is somewhere in the market.',
-    '--giver',
-    'Cook Marta',
-  );
-  assert.equal(added.status, 0, added.stderr);
-  assert.deepEqual(
-    [added.json.task.kind, added.json.task.status, added.json.task.giver],
-    ['story', 'open', 'Cook Marta'],
-  );
-  const id = String(added.json.task.id);
+  const added = legacyStory(game, 'Find the lost ladle', 'It is somewhere in the market.', 'Cook Marta');
+  assert.deepEqual([added.task.kind, added.task.status, added.task.giver], ['story', 'open', 'Cook Marta']);
+  const id = String(added.task.id);
   assert.deepEqual(
     game.run('talk', 'Cook Marta').json.tasks.map((t) => t.title),
     ['Find the lost ladle'],
@@ -1646,20 +1639,15 @@ test('side add story, list, done and drop run an errand from start to finish, wi
     game.run('side', 'list', 'all').json.tasks.map((t) => t.status),
     ['done'],
   );
-  const second = game.run('side', 'add', 'story', 'Hem the cloak', 'Before dusk.');
-  assert.equal(game.run('side', 'drop', String(second.json.task.id)).json.task.status, 'dropped');
+  const second = legacyStory(game, 'Hem the cloak', 'Before dusk.');
+  assert.equal(game.run('side', 'drop', String(second.task.id)).json.task.status, 'dropped');
 });
 
 test('side commands check their arguments and refuse what the scripts refuse', () => {
   const game = readyGame();
   for (const args of [
     ['side'],
-    ['side', 'add'],
-    ['side', 'add', 'story'],
-    ['side', 'add', 'story', 'Only a title'],
-    ['side', 'add', 'quest', 'A', 'B'],
-    ['side', 'add', 'story', 'A', 'B', '--giver', 'Nobody'],
-    ['side', 'add', 'story', '', 'B'],
+    ['side', 'add', 'story', 'A', 'B'],
     ['side', 'done'],
     ['side', 'done', 'x'],
     ['side', 'done', '99'],
@@ -1672,12 +1660,11 @@ test('side commands check their arguments and refuse what the scripts refuse', (
   assert.equal(game.run('side', 'list', 'all').json.tasks.length, 0);
 });
 
-test('a collapsed hero cannot add, finish or drop a task, but can still list them', () => {
+test('a collapsed hero cannot finish or drop a task, but can still list them', () => {
   const game = readyGame();
-  const task = game.run('side', 'add', 'story', 'A', 'B').json.task;
+  const { task } = legacyStory(game, 'A', 'B');
   setReading(game, 99, 100);
   for (const args of [
-    ['side', 'add', 'story', 'C', 'D'],
     ['side', 'done', String(task.id)],
     ['side', 'drop', String(task.id)],
   ]) {
@@ -1691,19 +1678,21 @@ test('a collapsed hero cannot add, finish or drop a task, but can still list the
 test('detour show lists the open tasks of the detour, and the usage text knows the side commands', () => {
   const game = readyGame();
   game.run('detour', 'enter', 'The Cave', 'Dark.');
-  game.run('side', 'add', 'story', 'Light the lamp', 'Find the oil.');
+  legacyStory(game, 'Light the lamp', 'Find the oil.');
   assert.deepEqual(
     game.run('detour', 'show').json.detour.tasks.map((t) => t.title),
     ['Light the lamp'],
   );
   const usage = game.run().stderr;
-  for (const text of ['side add story', 'side list', 'side done', 'side drop']) assert.ok(usage.includes(text), text);
+  for (const text of ['side propose', 'side list', 'side done', 'side drop']) assert.ok(usage.includes(text), text);
+  assert.ok(!usage.includes('side add'));
 });
 
 const SIDE_PROBLEM = {
   title: 'Count the coins',
   brief: 'Write solve(a, b) that returns the sum.',
   difficulty: 1,
+  tier: 2,
   tests: [
     { args: [1, 2], expected: 3 },
     { args: [2, 2], expected: 4 },
@@ -1716,24 +1705,32 @@ test('side propose writes the stub, side check closes the task on a pass, and th
   const game = readyGame();
   const proposal = game.runInput(JSON.stringify(SIDE_PROBLEM), 'side', 'propose', '--data', '-');
   assert.equal(proposal.status, 0, proposal.stderr);
-  assert.deepEqual(Object.keys(proposal.json).sort(), ['brief', 'file', 'ok', 'taskId', 'title']);
+  assert.deepEqual(Object.keys(proposal.json).sort(), ['attempts', 'brief', 'file', 'ok', 'taskId', 'tier', 'title']);
+  assert.equal(proposal.json.attempts, 8);
   assert.match(proposal.json.file, /side-\d+\.js$/);
   const id = String(proposal.json.taskId);
 
   writeFileSync(proposal.json.file, 'export function solve(a, b) { return a - b; }');
   const wrong = game.run('side', 'check', id);
   assert.equal(wrong.status, 0, wrong.stderr);
-  assert.deepEqual([wrong.json.taskStatus, wrong.json.check.status], ['open', 'fail']);
+  assert.deepEqual([wrong.json.taskStatus, wrong.json.check.status, wrong.json.attemptsLeft], ['open', 'fail', 7]);
+  assert.deepEqual([wrong.json.check.passed, wrong.json.check.total], [0, 3]);
+  assert.doesNotMatch(JSON.stringify(wrong.json.check), /solve\(|10/);
 
   const listed = game.run('side', 'list').json.tasks;
-  assert.deepEqual([listed[0].kind, listed[0].file], ['js', proposal.json.file]);
+  assert.deepEqual([listed[0].kind, listed[0].file, listed[0].attemptsLeft], ['js', proposal.json.file, 7]);
   assert.equal(JSON.stringify(game.run('resume').json).includes('"reference"'), false);
 
   writeFileSync(proposal.json.file, 'export function solve(a, b) { return a + b; }');
   const right = game.run('side', 'check', id);
   assert.deepEqual([right.json.taskStatus, right.json.check.status, right.json.task.status], ['done', 'pass', 'done']);
   assert.equal(game.run('side', 'list').json.tasks.length, 0);
-  assert.equal(game.run('hero', 'show').json.vitals.gold, 0);
+  assert.equal(right.json.paid, 5);
+  assert.equal(game.run('hero', 'show').json.vitals.gold, 5);
+  assert.deepEqual(
+    game.run('reward', 'list').json.rewards.map((r) => [r.amount, r.sideTaskId]),
+    [[5, Number(id)]],
+  );
 });
 
 test('side propose and side check refuse bad input as errors, and side done refuses a JS side quest', () => {
@@ -1755,7 +1752,7 @@ test('side propose and side check refuse bad input as errors, and side done refu
   const done = game.run('side', 'done', String(good.json.taskId));
   assert.equal(done.status, 1);
   assert.match(done.stderr, /side check/);
-  const story = game.run('side', 'add', 'story', 'A', 'B').json.task;
+  const story = legacyStory(game, 'A', 'B').task;
   const checked = game.run('side', 'check', String(story.id));
   assert.equal(checked.status, 1);
   assert.match(checked.stderr, /side done/);

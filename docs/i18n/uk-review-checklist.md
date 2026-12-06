@@ -81,7 +81,7 @@ Each new quest adds a row here. The code in a starter file is identical to the E
 ## Other files
 
 - [ ] `setup.sh` : every `uk:` line in the message table.
-- [ ] `README.uk.md` : the Ukrainian landing page, including the paragraph about what the Master invents (places, people, errands, coding side quests, fights, logged rewards). Check "послуга" for errand and "прихованими тестами" for hidden tests.
+- [ ] `README.uk.md` : the Ukrainian landing page, including the paragraph about what the Master invents (places, people, errands, coding side quests, fights, logged rewards). Check "послуга" for errand and "прихованими тестами" for hidden tests. Changed: the errand paragraph now says every errand is a coding task with attempts that pays by itself, and adds a sentence on gated actions ("Ризиковані чи хитрі дії поза бійкою ... теж відкриває задача з JS").
 
 ## What the lint guard does not catch
 

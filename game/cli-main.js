@@ -56,7 +56,7 @@ import { readVitals, restHero } from './vitals.js';
 import { enterDetour, leaveDetour, currentDetour, listDetours } from './detours.js';
 import { inventNpc, listNpcs, npcsHere } from './improv-npcs.js';
 import { grantGold, grantRewardItem, listRewards } from './rewards.js';
-import { addStoryTask, listTasks, finishTask, dropTask } from './side-tasks.js';
+import { listTasks, finishTask, dropTask } from './side-tasks.js';
 import { proposeSideQuest, checkSideQuest } from './side-quests.js';
 import { listItems, countItems, nameItem } from './inventory.js';
 import { resumeState } from './resume.js';
@@ -79,8 +79,8 @@ const USAGE = `Commands:
   npc warn <slot> ["<reason>"]
   npc invent "<name>" "<description>" "<voice>" | npc list
   reward gold <n> "<reason>" [--task <id>] | reward item "<name>" "<reason>" [--task <id>] | reward list
-  side add story "<title>" "<brief>" [--giver "<name>"] | side list [all] | side done <id> | side drop <id>
-  side propose --data -   (problem JSON on stdin) | side check <id>
+  side propose --data -   (problem JSON on stdin, with tier 1-5) | side check <id>
+  side list [all] | side done <id> | side drop <id>   (done only closes a story task from an older save)
   fight begin (--npc <slot> | --improv "<name>") --tier <weak|normal|tough> --aggressor <hero|npc> [--quest <id>]
   fight attack | fight flee | fight state
   move propose --data -   (problem JSON on stdin, with tier 1-5; works in a fight or out of combat)
@@ -106,7 +106,6 @@ const BLOCKED_WHEN_COLLAPSED = new Set([
   'npc invent',
   'reward gold',
   'reward item',
-  'side add',
   'side done',
   'side drop',
   'side propose',
@@ -173,7 +172,6 @@ const VALUE_OPTIONS = new Set([
   '--quest',
   '--improv',
   '--task',
-  '--giver',
 ]);
 
 // Which options each command accepts. Anything else is rejected, never silently ignored.
@@ -184,7 +182,6 @@ const ALLOWED_FLAGS = {
   'world setting': ['source', 'name', 'desc', 'voice'],
   'world fill': ['data'],
   'fight begin': ['npc', 'improv', 'tier', 'aggressor', 'quest'],
-  'side add': ['giver'],
   'side propose': ['data'],
   'reward gold': ['task'],
   'reward item': ['task'],
@@ -504,11 +501,7 @@ function main() {
       break;
     }
     case 'side': {
-      if (sub === 'add') {
-        arity(rest, 3, 3, 'side add story "<title>" "<brief>" [--giver "<name>"]');
-        if (rest[0] !== 'story') fail('Only story tasks are added this way: side add story "<title>" "<brief>".');
-        out({ ok: true, ...addStoryTask(db, currentSaveId(), { title: rest[1], brief: rest[2], giver: flags.giver }) });
-      } else if (sub === 'list') {
+      if (sub === 'list') {
         arity(rest, 0, 1, 'side list [all]');
         if (rest[0] !== undefined && rest[0] !== 'all') fail('side list [all]');
         out({ ok: true, tasks: listTasks(db, currentSaveId(), { all: rest[0] === 'all' }) });

@@ -24,7 +24,7 @@ Built for JS beginners who want to learn programming but are tired of gamified q
 
 The Master speaks the language you picked. To switch later, tell the Master in `/play`.
 
-The map is only the start. Want to walk into a forest that is not on it, look for a blacksmith nobody mentioned, or take on a wolf on the road? Say so: the Master invents it, and it stays real. The same forest is there next session. The people you meet can ask for errands, and some errands are small coding tasks with hidden tests that the game checks. The Master can reward you with gold or an item, and every reward is written to a log. The quests, the gold they pay, the final exam, and the boss still come only from the game itself: an invented place, person, fight, or errand never opens a new rung or the ending.
+The map is only the start. Want to walk into a forest that is not on it, look for a blacksmith nobody mentioned, or take on a wolf on the road? Say so: the Master invents it, and it stays real. The same forest is there next session. The people you meet can ask for errands, and every errand is a small coding task with hidden tests that the game checks, with a few attempts. A pass pays gold by itself, the Master can add gold or an item, and every reward is written to a log. Risky or clever actions outside a fight (sneaking past guards, charming someone for a secret) are gated by a JS problem too: the bolder the action, the harder the problem and the fewer the attempts. The quests, the gold they pay, the final exam, and the boss still come only from the game itself: an invented place, person, fight, or errand never opens a new rung or the ending.
 
 Health carries between fights and comes back slowly over real time, fully when you wake after a lost fight, partly with every clean solve, and fully with a rest at the start for a little gold. Clean solves pay gold, and every clean solve and won fight gives your hero an item the Master names. Items are keepsakes for now, with no effects.
 
@@ -149,7 +149,7 @@ node game/cli.js fight attack                                      # one hero tu
 node game/cli.js fight flee                                        # or run
 ```
 
-For spectacular moves it also uses `move propose` and `move check`.
+For spectacular moves and gated actions it also uses `move propose`, `move check`, `move drop`, and `move roll`.
 
 Developers who change a sealed file on purpose (`game/dice.js` or `game/rolls.js`) re-seal it with `node game/seal.js`.
 

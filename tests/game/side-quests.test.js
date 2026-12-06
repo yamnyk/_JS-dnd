@@ -27,6 +27,7 @@ const problem = (overrides = {}) => ({
   title: 'Count the coins',
   brief: 'Write solve(a, b) that returns the sum.\nIt must work for negatives.',
   difficulty: 1,
+  tier: 2,
   tests: TESTS,
   reference: 'export function solve(a, b) { return a + b; }',
   ...overrides,
@@ -54,6 +55,8 @@ test('proposing needs a hero and a ready world, a valid problem, and writes noth
     problem({ tests: TESTS.slice(0, 1) }),
     problem({ reference: 'export function solve() { return 0; }' }),
     problem({ difficulty: 9 }),
+    problem({ tier: undefined }),
+    problem({ tier: 6 }),
     problem({ title: '' }),
     problem({ title: 'x'.repeat(61) }),
     problem({ brief: 'x'.repeat(401) }),
@@ -73,7 +76,8 @@ test('proposing needs a hero and a ready world, a valid problem, and writes noth
 test('a good proposal stores the hidden tests, writes a stub, and returns only what the player may see', () => {
   const { db, saveId, playerDir } = ready();
   const proposal = proposeSideQuest(db, saveId, problem(), { playerDir });
-  assert.deepEqual(Object.keys(proposal).sort(), ['brief', 'file', 'taskId', 'title']);
+  assert.deepEqual(Object.keys(proposal).sort(), ['attempts', 'brief', 'file', 'taskId', 'tier', 'title']);
+  assert.deepEqual([proposal.tier, proposal.attempts], [2, 8]);
   assert.equal(proposal.file, join(playerDir, `side-${proposal.taskId}.js`));
   assert.match(readFileSync(proposal.file, 'utf8'), /export function solve/);
   const row = db.prepare('SELECT * FROM side_tasks WHERE id = ?').get(proposal.taskId);
@@ -90,9 +94,9 @@ test('a proposal stands where the hero stands and may name the invented person w
   assert.deepEqual([task.kind, task.place, task.giver], ['js', 'The Cave', 'Cook Marta']);
 });
 
-test('a correct solution closes the side quest as done and gives nothing by itself', () => {
+test('a correct solution closes the side quest as done and pays difficulty x 5 gold through the ledger', () => {
   const { db, saveId, playerDir } = ready();
-  const { taskId, file } = proposeSideQuest(db, saveId, problem(), { playerDir });
+  const { taskId, file } = proposeSideQuest(db, saveId, problem({ difficulty: 3 }), { playerDir });
   const before = { progress: getProgress(db, saveId).solved, vitals: readVitals(db, saveId) };
   writeFileSync(file, SOLVED);
   const result = checkSideQuest(db, saveId, taskId, { playerDir });
@@ -101,8 +105,10 @@ test('a correct solution closes the side quest as done and gives nothing by itse
   assert.equal(result.task.status, 'done');
   assert.ok(result.task.closedAt);
   assert.deepEqual(getProgress(db, saveId).solved, before.progress);
-  assert.equal(readVitals(db, saveId).gold, before.vitals.gold);
-  assert.equal(count(db, 'rewards'), 0);
+  assert.equal(result.paid, 15);
+  assert.equal(readVitals(db, saveId).gold, before.vitals.gold + 15);
+  const reward = db.prepare('SELECT * FROM rewards').get();
+  assert.deepEqual([reward.kind, reward.amount, reward.side_task_id], ['gold', 15, taskId]);
   assert.equal(count(db, 'inventory_items'), 0);
   assert.equal(listTasks(db, saveId).length, 0);
 });
@@ -262,4 +268,27 @@ test('the hook, resume, and the status line never import the module that runs pl
     const source = readFileSync(join(process.cwd(), 'game', name), 'utf8');
     assert.equal(/side-quests|move-runner|child-check/.test(source), false, name);
   }
+});
+
+test('a JS errand runs out of attempts: the last failed check fails it, and it pays nothing', () => {
+  const { db, saveId, playerDir } = ready();
+  const { taskId, file, attempts } = proposeSideQuest(db, saveId, problem({ tier: 4 }), { playerDir });
+  assert.equal(attempts, 3);
+  writeFileSync(file, 'export function solve(a, b) { return a === 1 ? 3 : 0; }');
+  const first = checkSideQuest(db, saveId, taskId, { playerDir });
+  assert.deepEqual([first.taskStatus, first.attemptsLeft, first.check.passed, first.check.total], ['open', 2, 1, 3]);
+  assert.equal(`${first.check.expected}${first.check.got}`, '');
+  checkSideQuest(db, saveId, taskId, { playerDir });
+  const last = checkSideQuest(db, saveId, taskId, { playerDir });
+  assert.deepEqual([last.taskStatus, last.task.status, last.attemptsLeft], ['failed', 'failed', 0]);
+  assert.throws(() => checkSideQuest(db, saveId, taskId, { playerDir }), /not open/);
+  assert.equal(count(db, 'rewards'), 0);
+});
+
+test('proposing a JS errand or a move resets the JS drift counter', () => {
+  const { db, saveId, playerDir } = ready();
+  db.prepare('UPDATE heroes SET prompt_count = 11 WHERE save_id = ?').run(saveId);
+  assert.match(stateLine(db, saveId), /JS last offered 11 prompts ago: JS overdue/);
+  proposeSideQuest(db, saveId, problem(), { playerDir });
+  assert.match(stateLine(db, saveId), /JS last offered 0 prompts ago \|/);
 });
