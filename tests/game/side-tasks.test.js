@@ -42,7 +42,7 @@ test('a story task is saved open with its title and brief, and the detour the he
       closedAt: null,
     },
   );
-  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.' });
+  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.', dir: 'n' });
   assert.equal(addStoryTask(db, saveId, errand('Light the lamp', 'Find the oil.')).task.place, 'The Cave');
 });
 
@@ -185,7 +185,7 @@ test('talking to an invented person shows the open tasks they gave, and nobody e
 
 test('detour show reads the open tasks of the place the hero is in', () => {
   const { db, saveId } = ready();
-  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.' });
+  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.', dir: 'ne' });
   addStoryTask(db, saveId, errand('Light the lamp', 'b'));
   const here = currentDetour(db, saveId);
   assert.deepEqual(
@@ -216,7 +216,7 @@ test('resume carries the open tasks, capped, with the real count, and the state 
 
 test('tasks survive a tamper reset, and they never count toward the quest ladder', () => {
   const { db, saveId } = ready();
-  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.' });
+  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.', dir: 'e' });
   addStoryTask(db, saveId, errand());
   const before = getProgress(db, saveId);
   applyTamperReset(db, saveId, { expected: 'aaa', found: 'bbb' });

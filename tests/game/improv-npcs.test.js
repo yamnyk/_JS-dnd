@@ -27,7 +27,7 @@ function ready() {
 
 test('a person invented in a detour stands there, and look and detour people show them only there', () => {
   const { db, saveId } = ready();
-  enterDetour(db, saveId, { name: 'The Forest', description: 'Pines.' });
+  enterDetour(db, saveId, { name: 'The Forest', description: 'Pines.', dir: 'n' });
   const made = inventNpc(db, saveId, SMITH);
   assert.deepEqual(
     { name: made.npc.name, place: made.npc.place, description: made.npc.description, voice: made.npc.voice },
@@ -60,7 +60,7 @@ test('a person invented on the map stands at that map place, and not at the othe
 
 test('talk by name works for an invented person here, in any letter case, and carries the voice', () => {
   const { db, saveId } = ready();
-  enterDetour(db, saveId, { name: 'The Forest', description: 'Pines.' });
+  enterDetour(db, saveId, { name: 'The Forest', description: 'Pines.', dir: 'ne' });
   inventNpc(db, saveId, SMITH);
   const result = talk(db, saveId, 'old brann');
   assert.deepEqual(result.npc, {
@@ -76,7 +76,7 @@ test('talk by name works for an invented person here, in any letter case, and ca
 
 test('talking to a person who stands somewhere else says where, and talking to nobody explains how to make them', () => {
   const { db, saveId } = ready();
-  enterDetour(db, saveId, { name: 'The Forest', description: 'Pines.' });
+  enterDetour(db, saveId, { name: 'The Forest', description: 'Pines.', dir: 'e' });
   inventNpc(db, saveId, SMITH);
   leaveDetour(db, saveId);
   assert.throws(() => talk(db, saveId, 'Old Brann'), /not here.*The Forest/s);
@@ -87,7 +87,7 @@ test('talking to a person who stands somewhere else says where, and talking to n
 test('a real person can be talked to by name on the map, and still not from inside a detour', () => {
   const { db, saveId } = ready();
   assert.equal(talk(db, saveId, REAL_N1.toLowerCase()).npc.slot, 'N1');
-  enterDetour(db, saveId, { name: 'The Forest', description: 'Pines.' });
+  enterDetour(db, saveId, { name: 'The Forest', description: 'Pines.', dir: 'se' });
   assert.throws(() => talk(db, saveId, REAL_N1), /detour leave/);
   assert.throws(() => talk(db, saveId, 'N1'), /detour leave/);
 });
@@ -134,7 +134,7 @@ test('the 51st person is refused, and the people of another save are invisible',
 test('listNpcs says where each person stands, on the map or in a detour', () => {
   const { db, saveId } = ready();
   inventNpc(db, saveId, { name: 'Quick Mara', description: 'A pickpocket.', voice: 'Sly.' });
-  enterDetour(db, saveId, { name: 'The Forest', description: 'Pines.' });
+  enterDetour(db, saveId, { name: 'The Forest', description: 'Pines.', dir: 's' });
   inventNpc(db, saveId, SMITH);
   const places = Object.fromEntries(listNpcs(db, saveId).map((n) => [n.name, n.place]));
   assert.equal(places['Old Brann'], 'The Forest');

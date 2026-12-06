@@ -73,7 +73,7 @@ test('an improvised enemy cannot carry the name of a real person in any case', (
 
 test('a place is found by name in any case, so it is never made twice', () => {
   const { db, saveId } = ukGame();
-  const first = enterDetour(db, saveId, { name: 'Ліс', description: 'Сосни.' });
+  const first = enterDetour(db, saveId, { name: 'Ліс', description: 'Сосни.', dir: 'n' });
   const again = enterDetour(db, saveId, { name: 'ліс' });
   assert.deepEqual([first.created, again.created, again.detour.id], [true, false, first.detour.id]);
   assert.equal(count(db, 'detours'), 1);
@@ -100,9 +100,9 @@ test('a person with a name that only looks like a slot (N8) can be invented and 
 test('a new place without a description says it needs one, and a place in a sibling place gives a true reason', () => {
   const { db, saveId } = ukGame();
   assert.throws(() => enterDetour(db, saveId, { name: 'Печера' }), /new place.*description/i);
-  enterDetour(db, saveId, { name: 'Ліс', description: 'Сосни.' });
+  enterDetour(db, saveId, { name: 'Ліс', description: 'Сосни.', dir: 'ne' });
   db.prepare('UPDATE heroes SET detour_id = NULL').run();
-  enterDetour(db, saveId, { name: 'Печера', description: 'Темно.' });
+  enterDetour(db, saveId, { name: 'Печера', description: 'Темно.', dir: 'e' });
   try {
     enterDetour(db, saveId, { name: 'Ліс' });
     assert.fail('entering a sibling place from inside a place should be refused');

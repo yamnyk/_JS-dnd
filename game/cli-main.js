@@ -53,7 +53,8 @@ import {
 } from './i18n.js';
 import { buildEnding } from './ending.js';
 import { readVitals, restHero } from './vitals.js';
-import { enterDetour, leaveDetour, currentDetour, listDetours } from './detours.js';
+import { enterDetour, leaveDetour, currentDetour, listDetours, revealDetour } from './detours.js';
+import { renderMap } from './map.js';
 import { inventNpc, listNpcs, npcsHere } from './improv-npcs.js';
 import { grantGold, grantRewardItem, listRewards } from './rewards.js';
 import { listTasks, finishTask, dropTask } from './side-tasks.js';
@@ -71,7 +72,8 @@ const USAGE = `Commands:
   world skeleton | world status | world show
   world fill --data '<json>'   (or --data - to read the JSON from stdin, safe for apostrophes)
   look | go <exit> | talk <npcSlot> | voice lint "<text>"
-  detour enter "<name>" ["<description>"] | detour leave | detour show | detour list
+  detour enter "<name>" ["<description>" --dir <n|ne|e|se|s|sw|w|nw>] | detour leave | detour show | detour list
+  map | map up [<levels>] | map world | map reveal "<name>" "<description>" --dir <direction>
   roll <spec> [--context "<text>"]
   honor add <delta> <kind> "<reason>" | honor event <kind> ["<note>"] | honor show
   fight start "<reason>" | fight log <fightId> <actor> <action> ["<detail>"] [--roll <rollId>]
@@ -103,6 +105,7 @@ const BLOCKED_WHEN_COLLAPSED = new Set([
   'roll',
   'detour enter',
   'detour leave',
+  'map reveal',
   'npc invent',
   'reward gold',
   'reward item',
@@ -153,6 +156,7 @@ function fail(message, code = 1) {
 
 // Our own tiny parser: values like -5 or "- crit" are plain values, not options.
 const VALUE_OPTIONS = new Set([
+  '--dir',
   '--context',
   '--roll',
   '--name',
@@ -186,6 +190,8 @@ const ALLOWED_FLAGS = {
   'reward gold': ['task'],
   'reward item': ['task'],
   'move propose': ['data'],
+  'detour enter': ['dir'],
+  'map reveal': ['dir'],
 };
 
 function parseCli(argv) {
@@ -708,8 +714,8 @@ function main() {
     }
     case 'detour': {
       if (sub === 'enter') {
-        arity(rest, 1, 2, 'detour enter "<name>" ["<description>"]');
-        out({ ok: true, ...enterDetour(db, currentSaveId(), { name: rest[0], description: rest[1] }) });
+        arity(rest, 1, 2, 'detour enter "<name>" ["<description>" --dir <direction>]');
+        out({ ok: true, ...enterDetour(db, currentSaveId(), { name: rest[0], description: rest[1], dir: flags.dir }) });
       } else if (sub === 'leave') {
         arity(rest, 0, 0, 'detour leave');
         out({ ok: true, ...leaveDetour(db, currentSaveId()) });
@@ -719,6 +725,27 @@ function main() {
       } else if (sub === 'list') {
         arity(rest, 0, 0, 'detour list');
         out({ ok: true, detours: listDetours(db, currentSaveId()) });
+      } else fail(USAGE);
+      break;
+    }
+    // The map is drawn as plain text, not JSON: the player reads it, often by running it themselves.
+    case 'map': {
+      if (sub === 'reveal') {
+        arity(rest, 2, 2, 'map reveal "<name>" "<description>" --dir <direction>');
+        out({
+          ok: true,
+          ...revealDetour(db, currentSaveId(), { name: rest[0], description: rest[1], dir: flags.dir }),
+        });
+      } else if (sub === undefined) {
+        console.log(renderMap(db, currentSaveId()));
+      } else if (sub === 'up') {
+        arity(rest, 0, 1, 'map up [<levels>]');
+        const levels = rest[0] === undefined ? 1 : toInt(rest[0], 'levels');
+        if (levels < 1) fail('levels must be 1 or more.');
+        console.log(renderMap(db, currentSaveId(), { up: levels }));
+      } else if (sub === 'world') {
+        arity(rest, 0, 0, 'map world');
+        console.log(renderMap(db, currentSaveId(), { world: true }));
       } else fail(USAGE);
       break;
     }

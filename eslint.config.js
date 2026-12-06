@@ -14,6 +14,7 @@ export const playerFacing = [
   'game/ending-page.js',
   'game/ending-stats.js',
   'game/hero-line.js',
+  'game/map.js',
   'game/moves.js',
   'game/stamina.js',
   'game/statusline.js',

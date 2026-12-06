@@ -403,4 +403,22 @@ ALTER TABLE heroes ADD COLUMN prompt_count INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE heroes ADD COLUMN last_js_prompt INTEGER NOT NULL DEFAULT 0;
 `,
   },
+  {
+    // The map. An invented place gets a compass direction inside its parent's frame, and a visited mark: a place
+    // the Master revealed (an NPC named it) is on the map before the hero has been there. Places made before
+    // this count as visited. travel_log is the graph of the roads the hero took, node ids 'L1' or 'D<detour id>'.
+    version: 18,
+    sql: `
+ALTER TABLE detours ADD COLUMN dir TEXT CHECK (dir IN ('n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'));
+ALTER TABLE detours ADD COLUMN visited_at TEXT;
+UPDATE detours SET visited_at = created_at;
+CREATE TABLE travel_log (
+  id INTEGER PRIMARY KEY,
+  save_id INTEGER NOT NULL REFERENCES saves (id),
+  from_node TEXT NOT NULL,
+  to_node TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+`,
+  },
 ];

@@ -44,9 +44,9 @@ test('look shows the current location with exits and the npcs there', () => {
     description: 'A dripping corner of the harbor, number 1.',
   });
   assert.deepEqual(view.exits, [
-    { slot: 'L2', name: 'Place 2' },
-    { slot: 'L3', name: 'Place 3' },
-    { slot: 'L4', name: 'Place 4' },
+    { slot: 'L2', name: 'Place 2', dir: 'ne' },
+    { slot: 'L3', name: 'Place 3', dir: 'w' },
+    { slot: 'L4', name: 'Place 4', dir: 's' },
   ]);
   assert.deepEqual(view.npcs, [{ slot: 'N1', name: 'Person 1' }]);
 });

@@ -28,6 +28,8 @@ test('migration 16 adds the detour column, the three invention tables, and the r
     'name',
     'description',
     'created_at',
+    'dir',
+    'visited_at',
   ]);
   assert.deepEqual(columns(db, 'improv_npcs'), [
     'id',

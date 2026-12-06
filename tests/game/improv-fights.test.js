@@ -75,7 +75,7 @@ test('an improvised win leaves real warnings and knockouts of the real people al
 
 test('losing an improvised fight wakes the hero at the start with full health and no honor change', () => {
   const { db, saveId } = ready();
-  enterDetour(db, saveId, { name: 'The Wolf Den', description: 'A cave that smells of wet fur.' });
+  enterDetour(db, saveId, { name: 'The Wolf Den', description: 'A cave that smells of wet fur.', dir: 'n' });
   beginFight(db, saveId, {
     ...improv(),
     tier: 'tough',
@@ -118,7 +118,7 @@ test('a failed move loses the turn in an improvised fight, and a sure double hit
 
 test('an improvised fight works from inside a detour and on the map, and one fight at a time', () => {
   const { db, saveId } = ready();
-  enterDetour(db, saveId, { name: 'The Wolf Den', description: 'A cave that smells of wet fur.' });
+  enterDetour(db, saveId, { name: 'The Wolf Den', description: 'A cave that smells of wet fur.', dir: 'ne' });
   beginFight(db, saveId, { ...improv(), tier: 'weak', aggressor: 'hero', rng: heroFirst() });
   assert.throws(
     () => beginFight(db, saveId, { ...improv('Other'), tier: 'weak', aggressor: 'hero', rng: heroFirst() }),
@@ -188,7 +188,7 @@ test('an improvised fight takes one of npc or improv, a real tier and aggressor,
 
 test('a tamper reset in the middle of an improvised fight abandons it and keeps the invented content', () => {
   const { db, saveId } = ready();
-  enterDetour(db, saveId, { name: 'The Wolf Den', description: 'A cave that smells of wet fur.' });
+  enterDetour(db, saveId, { name: 'The Wolf Den', description: 'A cave that smells of wet fur.', dir: 'e' });
   const { fightId } = beginFight(db, saveId, { ...improv(), tier: 'normal', aggressor: 'hero', rng: heroFirst() });
   applyTamperReset(db, saveId, { expected: 'aaa', found: 'bbb' });
   assert.equal(db.prepare('SELECT outcome FROM fights WHERE id = ?').get(fightId).outcome, 'abandoned');
@@ -198,7 +198,7 @@ test('a tamper reset in the middle of an improvised fight abandons it and keeps 
 
 test('the real fights still refuse from a detour, and the boss rules are untouched by improvised wins', () => {
   const { db, saveId } = ready();
-  enterDetour(db, saveId, { name: 'The Wolf Den', description: 'A cave that smells of wet fur.' });
+  enterDetour(db, saveId, { name: 'The Wolf Den', description: 'A cave that smells of wet fur.', dir: 'se' });
   assert.throws(
     () => beginFight(db, saveId, { npcSlot: 'N1', tier: 'weak', aggressor: 'hero', rng: heroFirst() }),
     /detour/i,

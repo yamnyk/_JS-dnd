@@ -87,7 +87,7 @@ test('a good proposal stores the hidden tests, writes a stub, and returns only w
 
 test('a proposal stands where the hero stands and may name the invented person who gave it', () => {
   const { db, saveId, playerDir } = ready();
-  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.' });
+  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.', dir: 'n' });
   inventNpc(db, saveId, { name: 'Cook Marta', description: 'Round and loud.', voice: 'Shouts kindly.' });
   proposeSideQuest(db, saveId, problem({ giver: 'Cook Marta' }), { playerDir });
   const [task] = listTasks(db, saveId);
@@ -157,7 +157,7 @@ test('a side quest is checked once, only if it is a JS side quest of this save, 
 
 test('a side quest works from inside a detour, with no fight open, and counts against the 50 open tasks', () => {
   const { db, saveId, playerDir } = ready();
-  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.' });
+  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.', dir: 'ne' });
   for (let i = 1; i <= 49; i++) addStoryTask(db, saveId, { title: `Errand ${i}`, brief: 'b' });
   proposeSideQuest(db, saveId, problem(), { playerDir });
   assert.throws(() => proposeSideQuest(db, saveId, problem(), { playerDir }), /at most 50/);
@@ -217,7 +217,7 @@ test('the side quest stub is written in the language of the save, with the code 
 
 test('the hidden tests and the reference never show in the proposal, the lists, talk, detour show, resume, or the state line', () => {
   const { db, saveId, playerDir } = ready();
-  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.' });
+  enterDetour(db, saveId, { name: 'The Cave', description: 'Dark.', dir: 'e' });
   inventNpc(db, saveId, { name: 'Cook Marta', description: 'Round and loud.', voice: 'Shouts kindly.' });
   const secretTests = [
     { args: ['a'], expected: SECRET },

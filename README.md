@@ -151,6 +151,8 @@ node game/cli.js fight flee                                        # or run
 
 For spectacular moves and gated actions it also uses `move propose`, `move check`, `move drop`, and `move roll`.
 
+To see where you are and where to go next, run `! node game/cli.js map` in the session (it costs no turn), or ask the Master. `map up` zooms out, `map world` shows the whole land. Places you have been to and places someone told you about are on it; the ones you have not visited yet carry a `?`.
+
 Developers who change a sealed file on purpose (`game/dice.js` or `game/rolls.js`) re-seal it with `node game/seal.js`.
 
 `node dev/cli.js board-config yamnyk 3` points the dev tooling at the GitHub board. The dev notes DB lives in `.dev/` and is not committed.

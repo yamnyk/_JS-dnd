@@ -34,7 +34,9 @@ function install() {
   sealDice(env.JSDND_DICE_PATH, env.JSDND_DICE_SEAL, env.JSDND_ROLLS_PATH);
   const runWith = (input, args) => {
     const result = spawnSync('node', [cli, ...args], { cwd: dir, env, encoding: 'utf8', input });
-    return { ...result, json: result.stdout.trim() ? JSON.parse(result.stdout) : null };
+    // Every command answers in one line of JSON, except the map, which is drawn as plain text.
+    const text = result.stdout.trim();
+    return { ...result, json: text && !text.startsWith('N ^') ? JSON.parse(result.stdout) : null };
   };
   const run = (...args) => runWith(undefined, args);
   const runInput = (input, ...args) => runWith(input, args);
@@ -1408,7 +1410,14 @@ test('quest list shows the open unsolved quests with subject and tier, and quest
 // ---- detours: places the Master invents on the go
 test('detour enter makes a place, look shows it, detour show and list tell about it, and detour leave goes back', () => {
   const game = readyGame();
-  const entered = game.run('detour', 'enter', 'The Whispering Forest', "Tall pines and the smith's smoke.");
+  const entered = game.run(
+    'detour',
+    'enter',
+    'The Whispering Forest',
+    "Tall pines and the smith's smoke.",
+    '--dir',
+    'nw',
+  );
   assert.equal(entered.status, 0, entered.stderr);
   assert.equal(entered.json.created, true);
   assert.equal(entered.json.detour.name, 'The Whispering Forest');
@@ -1428,7 +1437,7 @@ test('detour enter makes a place, look shows it, detour show and list tell about
 
 test('go from a detour always works, and a real person is refused with a message that says what to do', () => {
   const game = readyGame();
-  game.run('detour', 'enter', 'The Forest', 'Pines.');
+  game.run('detour', 'enter', 'The Forest', 'Pines.', '--dir', 'n');
   const talk = game.run('talk', 'N1');
   assert.equal(talk.status, 1);
   assert.match(JSON.parse(talk.stderr.trim()).error, /detour leave/);
@@ -1442,7 +1451,7 @@ test('detour commands check their arguments and report bad names as errors, not 
   assert.equal(game.run('detour').status, 1);
   assert.equal(game.run('detour', 'enter').status, 1);
   assert.equal(game.run('detour', 'enter', 'The Forest').status, 1, 'a new place needs a description');
-  assert.equal(game.run('detour', 'enter', 'L2', 'Pines.').status, 1);
+  assert.equal(game.run('detour', 'enter', 'L2', 'Pines.', '--dir', 'ne').status, 1);
   assert.equal(game.run('detour', 'enter', 'A', 'B', 'C').status, 1);
   assert.equal(game.run('detour', 'leave').status, 1);
   assert.equal(game.run('detour', 'leave', 'extra').status, 1);
@@ -1452,7 +1461,7 @@ test('detour commands check their arguments and report bad names as errors, not 
 
 test('a collapsed hero cannot enter or leave a detour, but can still read them', () => {
   const game = readyGame();
-  game.run('detour', 'enter', 'The Forest', 'Pines.');
+  game.run('detour', 'enter', 'The Forest', 'Pines.', '--dir', 'e');
   setReading(game, 99, 100);
   for (const args of [
     ['detour', 'enter', 'The Cave', 'Dark.'],
@@ -1468,7 +1477,7 @@ test('a collapsed hero cannot enter or leave a detour, but can still read them',
 
 test('hero show, resume, and the usage text all know about detours', () => {
   const game = readyGame();
-  game.run('detour', 'enter', 'The Forest', 'Pines.');
+  game.run('detour', 'enter', 'The Forest', 'Pines.', '--dir', 'se');
   const resume = game.run('resume').json;
   assert.equal(resume.here.detour.name, 'The Forest');
   const usage = game.run().stderr;
@@ -1479,7 +1488,7 @@ test('hero show, resume, and the usage text all know about detours', () => {
 // ---- invented people
 test('npc invent makes a person where the hero stands, talk by name returns the voice, look and detour show list them', () => {
   const game = readyGame();
-  game.run('detour', 'enter', 'The Forest', 'Pines.');
+  game.run('detour', 'enter', 'The Forest', 'Pines.', '--dir', 's');
   const made = game.run('npc', 'invent', 'Old Brann', 'A one-eyed smith with soot in his beard.', 'Gruff and short.');
   assert.equal(made.status, 0, made.stderr);
   assert.equal(made.json.npc.place, 'The Forest');
@@ -1593,7 +1602,7 @@ test('fight begin --improv starts a fight with an enemy the Master made up, and 
 
 test('fight begin --improv works from inside a detour, where the real people cannot be fought', () => {
   const game = readyGame();
-  assert.equal(game.run('detour', 'enter', 'The Wolf Den', 'A cave that smells of wet fur.').status, 0);
+  assert.equal(game.run('detour', 'enter', 'The Wolf Den', 'A cave that smells of wet fur.', '--dir', 'sw').status, 0);
   assert.equal(game.run('fight', 'begin', '--npc', 'N1', '--tier', 'weak', '--aggressor', 'hero').status, 1);
   const begun = game.run('fight', 'begin', '--improv', 'Den Wolf', '--tier', 'weak', '--aggressor', 'npc');
   assert.equal(begun.status, 0, begun.stderr);
@@ -1677,7 +1686,7 @@ test('a collapsed hero cannot finish or drop a task, but can still list them', (
 
 test('detour show lists the open tasks of the detour, and the usage text knows the side commands', () => {
   const game = readyGame();
-  game.run('detour', 'enter', 'The Cave', 'Dark.');
+  game.run('detour', 'enter', 'The Cave', 'Dark.', '--dir', 'w');
   legacyStory(game, 'Light the lamp', 'Find the oil.');
   assert.deepEqual(
     game.run('detour', 'show').json.detour.tasks.map((t) => t.title),
@@ -1776,4 +1785,33 @@ test('a collapsed hero cannot propose or check a side quest', () => {
 test('the usage text knows side propose and side check', () => {
   const usage = readyGame().run().stderr;
   for (const text of ['side propose --data -', 'side check <id>']) assert.ok(usage.includes(text), text);
+});
+
+test('map draws plain text the player can read, map reveal and detour enter take --dir, and bad input is refused', () => {
+  const game = readyGame();
+  const plain = game.run('map');
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stdout, /^N \^\n/);
+  assert.match(plain.stdout, /Roads: northeast:/);
+  const revealed = game.run('map', 'reveal', 'The Old Fjord', 'Cold water.', '--dir', 'w');
+  assert.equal(revealed.status, 0, revealed.stderr);
+  assert.deepEqual([revealed.json.detour.visited, revealed.json.detour.dir], [false, 'w']);
+  assert.match(game.run('map').stdout, /The Old Fjord \?/);
+  assert.match(game.run('map', 'up').stdout, /The whole land\./);
+  assert.match(game.run('map', 'world').stdout, /The whole land\./);
+  assert.equal(game.run('go', 'south').json.location.slot, 'L4');
+  for (const args of [
+    ['map', 'reveal', 'The Bay', 'Calm.'],
+    ['map', 'reveal', 'The Bay', 'Calm.', '--dir', 'up'],
+    ['map', 'reveal', 'The Bay'],
+    ['map', 'up', '0'],
+    ['map', 'up', 'x'],
+    ['map', 'world', 'extra'],
+    ['map', 'zoom'],
+    ['detour', 'enter', 'The Bay', 'Calm.'],
+    ['map', '--dir', 'n'],
+  ]) {
+    assert.equal(game.run(...args).status, 1, args.join(' '));
+  }
+  assert.ok(game.run().stderr.includes('map reveal'));
 });

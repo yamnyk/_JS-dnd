@@ -21,6 +21,7 @@ Rules to hold the text to:
 - [ ] `update.` : the message that asks the player to run `git pull` before a session, with its plural forms for the number of new commits.
 - [ ] `move.` : the starter file comments of an advanced move or gated action. Changed: the title is now "Прийом: {title}" (it was "Бойовий прийом", but moves now happen out of combat too), and the new `move.stub.attempts` line "Кількість спроб: {attempts}."
 - [ ] `side.` : the starter file title of a JS side quest ("Побічний квест: {title}"). Is "квест" the right word for an errand that is a coding task, or should it be "завдання"? The other two lines of that file reuse the `move.` ones.
+- [ ] `map.` : the text map: the north marker "Пн ^", the titles, "Ти тут", "Дороги", "Вихід веде до", "ще не був" (not visited yet, a bit informal and male: maybe "ще не відвідано"), the legend with the zoom commands, and the eight direction words.
 - [ ] `hero.` : the hero line above the stamina bar (name, level, health, gold, items with plural forms, place).
 - [ ] `stamina.` : the stamina bar, the estimate marker, the collapse line with its plural forms for hours (one, few, many, other).
 - [ ] `ending.` : every heading and label on the ending page, including the date and duration wording.
@@ -81,7 +82,7 @@ Each new quest adds a row here. The code in a starter file is identical to the E
 ## Other files
 
 - [ ] `setup.sh` : every `uk:` line in the message table.
-- [ ] `README.uk.md` : the Ukrainian landing page, including the paragraph about what the Master invents (places, people, errands, coding side quests, fights, logged rewards). Check "послуга" for errand and "прихованими тестами" for hidden tests. Changed: the errand paragraph now says every errand is a coding task with attempts that pays by itself, and adds a sentence on gated actions ("Ризиковані чи хитрі дії поза бійкою ... теж відкриває задача з JS").
+- [ ] `README.uk.md` : the Ukrainian landing page, including the paragraph about what the Master invents (places, people, errands, coding side quests, fights, logged rewards). Check "послуга" for errand and "прихованими тестами" for hidden tests. Changed: the errand paragraph now says every errand is a coding task with attempts that pays by itself, and adds a sentence on gated actions ("Ризиковані чи хитрі дії поза бійкою ... теж відкриває задача з JS"). New paragraph on the map ("Щоб побачити, де ти і куди йти далі...").
 
 ## What the lint guard does not catch
 

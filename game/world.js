@@ -1,3 +1,5 @@
+import { parseDirection, roadDirection } from './compass.js';
+import { logTravel, nodeOf } from './travel.js';
 import { inTransaction } from './db.js';
 import { getHero } from './hero.js';
 import { getProgress } from './quests.js';
@@ -166,7 +168,7 @@ export function look(db, saveId) {
     strangers: npcsHere(db, saveId).map((n) => ({ name: n.name })),
     exits: here.exits.map((slot) => {
       const row = locationRow(db, saveId, slot);
-      return { slot, name: row.name };
+      return { slot, name: row.name, dir: roadDirection(here.slot, slot) };
     }),
     npcs: detour
       ? []
@@ -176,7 +178,7 @@ export function look(db, saveId) {
   };
 }
 
-// target is an exit slot (L2) or an exit name, case-insensitive.
+// target is an exit slot (L2), an exit name (case-insensitive), or a compass direction (n, north, ne, ...).
 export function go(db, saveId, target) {
   const hero = requireReady(db, saveId);
   const here = skeletonLocation(hero.locationSlot);
@@ -184,20 +186,31 @@ export function go(db, saveId, target) {
     .trim()
     .toLowerCase();
   const exits = here.exits.map((slot) => locationRow(db, saveId, slot));
-  const destination = wanted && exits.find((e) => e.slot.toLowerCase() === wanted || e.name.toLowerCase() === wanted);
+  const dir = parseDirection(wanted);
+  const destination =
+    wanted &&
+    exits.find(
+      (e) =>
+        e.slot.toLowerCase() === wanted ||
+        e.name.toLowerCase() === wanted ||
+        (dir && roadDirection(here.slot, e.slot) === dir),
+    );
   if (!destination) {
     const current = locationRow(db, saveId, here.slot);
     throw new Error(
-      `"${target}" is not an exit from ${current.name}. Exits: ${exits.map((e) => `${e.slot} ${e.name}`).join(', ')}.`,
+      `"${target}" is not an exit from ${current.name}. Exits: ${exits.map((e) => `${e.slot} ${e.name} (${roadDirection(here.slot, e.slot)})`).join(', ')}.`,
     );
   }
   // One unit: a crash between the two writes must not leave the hero at a new place inside an old detour.
   inTransaction(db, () => {
     db.prepare('UPDATE heroes SET location_slot = ? WHERE save_id = ?').run(destination.slot, saveId);
+    logTravel(db, saveId, nodeOf(here.slot, hero.detourId), destination.slot);
     // Walking on from a detour, at any depth, leaves all of them.
     clearDetour(db, saveId);
   });
-  return { location: { slot: destination.slot, name: destination.name } };
+  return {
+    location: { slot: destination.slot, name: destination.name, dir: roadDirection(here.slot, destination.slot) },
+  };
 }
 
 // A quest giver offers the open, unsolved quests of their rung (see world/skeleton.js). `quests` is the registry;
