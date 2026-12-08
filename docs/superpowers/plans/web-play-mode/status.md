@@ -15,8 +15,8 @@ Mirror of Claude Code's task list for this work. Update a row whenever a task ch
 | 5 | Front end: page, panels, SVG map, vendored xterm.js with checksums | done | main session | commit cc57dfd; looked at by Gogi, fine |
 | 6 | play.sh web default with -t/--terminal, silent status line, tests | done | main session | commit 69a5b69 |
 | 7 | Docs and live-check list | done | main session | commit 6595e56 |
-| 8 | GitHub issue and board card | pending | main session | needs Gogi's confirmation |
-| 9 | Live checks with a real Claude Code, then merge to main | pending | Gogi | docs/process/web-live-checks.md |
+| 8 | GitHub issue | done | main session | issue #17 (no board card, Gogi's choice) |
+| 9 | Live checks with a real Claude Code, then merge to main | done | Gogi | merged to main (0b808c6) on 2026-12-08; Gogi's word that the live checks pass, not a ticked list |
 
 States: pending, in progress, done, parked.
 
