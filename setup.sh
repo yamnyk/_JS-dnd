@@ -50,6 +50,14 @@ HELP
       echo "npm was not found, so the style check will be skipped. Install npm and run npm install in the game folder to turn it on." ;;
     uk:npm_missing)
       echo "npm не знайдено, тому перевірку стилю буде пропущено. Встанови npm і виконай npm install у теці гри, щоб увімкнути її." ;;
+    en:web_failed)
+      echo "Web mode will not work yet, so play in the terminal with: bash play.sh -t. The check said:" ;;
+    uk:web_failed)
+      echo "Веб-режим поки не працюватиме, тому грай у терміналі командою: bash play.sh -t. Перевірка повідомила:" ;;
+    en:web_hint)
+      echo "Fix the problem and run bash setup.sh again." ;;
+    uk:web_hint)
+      echo "Виправ проблему і запусти bash setup.sh ще раз." ;;
     en:tts_failed)
       echo "Could not install the voices, so NPC speech will not be read aloud. The installer said:" ;;
     uk:tts_failed)
@@ -115,14 +123,27 @@ if [ "$SETUP_LANG" = "uk" ] && ! node -e "process.exit(Intl.PluralRules.supporte
   say no_ukrainian >&2
 fi
 
-# Prettier and ESLint power the style check on quest files. The game plays without them.
-if [ ! -x "$HERE/node_modules/.bin/prettier" ]; then
+# Prettier and ESLint power the style check on quest files. The game plays without them. The same install also
+# brings the packages of web mode (node-pty, ws, xterm), so a copy that was set up before web mode gets them
+# on the next run.
+if [ ! -x "$HERE/node_modules/.bin/prettier" ] || [ ! -d "$HERE/node_modules/node-pty" ]; then
   if command -v npm >/dev/null 2>&1; then
     if ! npm install --no-audit --no-fund --prefix "$HERE" >/dev/null 2>&1; then
       say npm_failed >&2
     fi
   else
     say npm_missing >&2
+  fi
+fi
+
+# Web mode is the default of play.sh. The check restores the exec bit npm drops from node-pty's helper and
+# starts a test program in a pseudo-terminal. A failure is reported here and never stops setup: the terminal
+# game (bash play.sh -t) does not need it.
+if [ -f "$HERE/web/check.js" ]; then
+  if ! WEB_OUTPUT="$(node "$HERE/web/check.js" 2>&1)"; then
+    say web_failed >&2
+    echo "$WEB_OUTPUT" >&2
+    say web_hint >&2
   fi
 fi
 

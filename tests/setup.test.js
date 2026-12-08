@@ -128,9 +128,57 @@ test('setup.sh leaves npm alone when the style tools are already there', () => {
   mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true });
   writeFileSync(join(dir, 'node_modules', '.bin', 'prettier'), '');
   chmodSync(join(dir, 'node_modules', '.bin', 'prettier'), 0o755);
+  mkdirSync(join(dir, 'node_modules', 'node-pty'));
   const result = runIn(dir, { PATH: withNpm(`#!/bin/sh\ntouch "${dir}/npm-called"\n`) });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(existsSync(join(dir, 'npm-called')), false);
+});
+
+test('a copy set up before web mode has the style tools but not node-pty, so setup installs again', () => {
+  const dir = stubInstall();
+  mkdirSync(join(dir, 'node_modules', '.bin'), { recursive: true });
+  writeFileSync(join(dir, 'node_modules', '.bin', 'prettier'), '');
+  chmodSync(join(dir, 'node_modules', '.bin', 'prettier'), 0o755);
+  const result = runIn(dir, { PATH: withNpm(`#!/bin/sh\ntouch "${dir}/npm-called"\nexit 0\n`) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(existsSync(join(dir, 'npm-called')), 'npm should run when node-pty is missing');
+});
+
+// A stub web/check.js in the throwaway copy, so the web check step can be seen failing or passing.
+function withWebCheck(dir, exitCode) {
+  mkdirSync(join(dir, 'web'));
+  writeFileSync(
+    join(dir, 'web', 'check.js'),
+    `console.error('Web mode cannot start: stub cause.');\nprocess.exit(${exitCode});\n`,
+  );
+}
+
+test('a failing web check only warns, names the terminal way, and setup still completes', () => {
+  const dir = stubInstall();
+  withWebCheck(dir, 1);
+  const result = runIn(dir, { PATH: withNpm(goodNpm(dir)) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Setup complete/);
+  assert.match(result.stderr, /Web mode will not work yet/);
+  assert.match(result.stderr, /bash play\.sh -t/);
+  assert.match(result.stderr, /stub cause/);
+});
+
+test('a failing web check warns in Ukrainian too', () => {
+  const dir = stubInstall();
+  withWebCheck(dir, 1);
+  const result = runIn(dir, { PATH: withNpm(goodNpm(dir)), JSDND_SETUP_LANG: 'uk' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /Веб-режим поки не працюватиме/);
+  assert.match(result.stdout, /Налаштування завершено/);
+});
+
+test('a passing web check prints nothing', () => {
+  const dir = stubInstall();
+  withWebCheck(dir, 0);
+  const result = runIn(dir, { PATH: withNpm(goodNpm(dir)) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stderr, /Web mode/);
 });
 
 test('a failing npm install only warns, and setup still completes', () => {
