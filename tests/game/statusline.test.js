@@ -200,3 +200,23 @@ test('with no reading the Ukrainian bar is an estimate in Ukrainian, and it stay
   assert.match(oneLine(result), /\(приблизно\)/);
   assert.ok(result.stdout.startsWith(`${ESC}[3`));
 });
+
+test('in web mode the bar prints nothing but still stores the reading', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jsdnd-bar-web-'));
+  const dbPath = join(dir, 'game.db');
+  const db = openGameDb(dbPath);
+  createSave(db, {});
+  const result = spawnSync('node', [script], {
+    env: { ...process.env, JSDND_GAME_DB: dbPath, JSDND_WEB: '1' },
+    input: JSON.stringify(payload()),
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '');
+  assert.equal(db.prepare('SELECT used_percent AS u FROM stamina WHERE save_id = 1').get().u, 38);
+});
+
+test('without the web flag the bar prints as before', () => {
+  const { result } = runBar(JSON.stringify(payload()));
+  assert.notEqual(result.stdout, '');
+});

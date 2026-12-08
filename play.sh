@@ -33,11 +33,17 @@ fi
 
 # --tts turns on voice mode and keeps it on: NPC speech is read aloud by tts/speak.js (install it with:
 # bash setup.sh --tts, turn it off with: node tts/speak.js --off).
-# The flag is ours, so it is taken out of the arguments that go to Claude Code.
+# -t or --terminal plays in this terminal, as before. Without it the game opens as a local web page (web/server.js).
+# Both flags are ours, so they are taken out of the arguments that go to Claude Code.
 TTS=""
+TERMINAL=""
 PASS=()
 for arg in "$@"; do
-  if [ "$arg" = "--tts" ]; then TTS=1; else PASS+=("$arg"); fi
+  case "$arg" in
+    --tts) TTS=1 ;;
+    -t|--terminal) TERMINAL=1 ;;
+    *) PASS+=("$arg") ;;
+  esac
 done
 
 # Voice mode is on with --tts, or while the marker file exists (node tts/speak.js --on and --off).
@@ -58,4 +64,21 @@ fi
 # The whole session starts on Sonnet, because a skill's model setting only lasts one turn. The game
 # commands are pre-approved for this launch only: nothing is committed to the project settings.
 # Extra arguments go last, for example: bash play.sh --continue
-exec claude "/play" --model sonnet ${VOICE[@]+"${VOICE[@]}"} --allowedTools "${ALLOW[@]}" ${PASS[@]+"${PASS[@]}"}
+CLAUDE_ARGS=("/play" --model sonnet ${VOICE[@]+"${VOICE[@]}"} --allowedTools "${ALLOW[@]}" ${PASS[@]+"${PASS[@]}"})
+
+if [ -n "$TERMINAL" ]; then
+  exec claude "${CLAUDE_ARGS[@]}"
+fi
+
+# Web mode needs Node and the packages that setup.sh installs. A problem stops here with the cause and the fix,
+# and the terminal way (-t) is named so nobody is stuck.
+if ! command -v node >/dev/null 2>&1; then
+  echo "Web mode cannot start: Node.js was not found." >&2
+  echo "Fix: install Node.js (see README.md), then run: bash setup.sh" >&2
+  echo "You can play in the terminal meanwhile: bash play.sh -t" >&2
+  exit 1
+fi
+node "$HERE/web/check.js" || exit 1
+
+# The server runs the same Claude Code command inside a terminal of its own and shows it in the browser.
+exec node "$HERE/web/server.js" -- claude "${CLAUDE_ARGS[@]}"

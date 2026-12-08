@@ -63,4 +63,6 @@ try {
   // eslint-disable-next-line no-restricted-syntax
   text = 'STAMINA unknown';
 }
-process.stdout.write(`${text}\n`);
+// In web mode (JSDND_WEB=1, set by web/server.js) the page shows the hero and the stamina, so the terminal draws
+// nothing here. The reading above is still stored, which is what the stamina bar needs.
+if (process.env.JSDND_WEB !== '1') process.stdout.write(`${text}\n`);

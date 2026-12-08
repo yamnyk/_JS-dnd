@@ -1,7 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,8 +31,10 @@ function stubClaude(version) {
   return { bin, argv: () => readFileSync(argvFile, 'utf8').trimEnd().split('\n') };
 }
 
+// The terminal path: every test below that looks at the arguments Claude Code gets runs with -t, because
+// without it play.sh opens the web page (see the web tests at the end).
 const play = (bin, ...args) =>
-  spawnSync('/bin/bash', [join(root, 'play.sh'), ...args], {
+  spawnSync('/bin/bash', [join(root, 'play.sh'), '-t', ...args], {
     env: { ...process.env, PATH: `${bin}:/usr/bin:/bin`, JSDND_TTS_MARKER: join(bin, 'no-voice-marker') },
     encoding: 'utf8',
   });
@@ -140,7 +152,7 @@ test('an existing voice marker turns voice mode on without the flag', () => {
   const stub = stubClaude('2.1.311 (Claude Code)');
   const marker = join(stub.bin, 'marker');
   writeFileSync(marker, 'on\n');
-  const result = spawnSync('/bin/bash', [join(root, 'play.sh')], {
+  const result = spawnSync('/bin/bash', [join(root, 'play.sh'), '-t'], {
     env: { ...process.env, PATH: `${stub.bin}:/usr/bin:/bin`, JSDND_TTS_MARKER: marker },
     encoding: 'utf8',
   });
@@ -148,4 +160,106 @@ test('an existing voice marker turns voice mode on without the flag', () => {
   const argv = stub.argv();
   assert.ok(argv.includes(SPEAK_ALLOW));
   assert.ok(argv.includes('--append-system-prompt'));
+});
+
+// Web mode: the default. The stub Node is the real one, so the real server starts; the stub `claude` records
+// its arguments and ends at once, and the server ends with it.
+function withNode(stub) {
+  symlinkSync(process.execPath, join(stub.bin, 'node'));
+  return stub;
+}
+
+const playWeb = (bin, ...args) =>
+  spawnSync('/bin/bash', [join(root, 'play.sh'), ...args], {
+    env: { ...process.env, PATH: `${bin}:/usr/bin:/bin`, JSDND_TTS_MARKER: join(bin, 'no-voice-marker') },
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+
+test('web mode is the default: the game opens as a page, and Claude Code gets the same arguments as in the terminal', () => {
+  const stub = withNode(stubClaude('2.1.311 (Claude Code)'));
+  const result = playWeb(stub.bin);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /http:\/\/127\.0\.0\.1:\d+\/\?t=[\w-]{20,}/);
+  assert.deepEqual(stub.argv(), ['/play', '--model', 'sonnet', '--allowedTools', ALLOW]);
+});
+
+test('-t and --terminal play in the terminal: no page, and the flag is not passed on', () => {
+  for (const flag of ['-t', '--terminal']) {
+    const stub = withNode(stubClaude('2.1.311 (Claude Code)'));
+    const result = playWeb(stub.bin, flag, '--continue');
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /http:/);
+    assert.deepEqual(stub.argv(), ['/play', '--model', 'sonnet', '--allowedTools', ALLOW, '--continue']);
+  }
+});
+
+test('the flag can come after other arguments', () => {
+  const stub = withNode(stubClaude('2.1.311 (Claude Code)'));
+  const result = playWeb(stub.bin, '--continue', '--terminal');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(stub.argv().at(-1), '--continue');
+  assert.ok(!stub.argv().includes('--terminal'));
+});
+
+test('pass-through arguments and --tts work in web mode too', () => {
+  const stub = withNode(stubClaude('2.1.311 (Claude Code)'));
+  const result = playWeb(stub.bin, '--tts', '--continue');
+  assert.equal(result.status, 0, result.stderr);
+  const argv = stub.argv();
+  assert.equal(argv[0], '/play');
+  assert.ok(!argv.includes('--tts'));
+  assert.equal(argv.at(-1), '--continue');
+  assert.ok(argv.includes(SPEAK_ALLOW));
+});
+
+// A copy of play.sh next to a stub web folder, so a failing check can be seen without breaking the real one.
+function brokenWeb() {
+  const dir = mkdtempSync(join(tmpdir(), 'jsdnd-playsh-web-'));
+  copyFileSync(join(root, 'play.sh'), join(dir, 'play.sh'));
+  mkdirSync(join(dir, 'web'));
+  writeFileSync(
+    join(dir, 'web', 'check.js'),
+    "console.error('Web mode cannot start: a stub problem.\\nFix: stub fix\\nYou can play in the terminal meanwhile: bash play.sh -t');\nprocess.exit(1);\n",
+  );
+  writeFileSync(
+    join(dir, 'web', 'server.js'),
+    `import { writeFileSync } from 'node:fs';\nwriteFileSync('${dir}/server-started', '');\n`,
+  );
+  return dir;
+}
+
+test('when web mode cannot start, play.sh stops with the cause, the fix, and the terminal way, and starts nothing', () => {
+  const stub = withNode(stubClaude('2.1.311 (Claude Code)'));
+  const dir = brokenWeb();
+  const result = spawnSync('/bin/bash', [join(dir, 'play.sh')], {
+    env: { ...process.env, PATH: `${stub.bin}:/usr/bin:/bin`, JSDND_TTS_MARKER: join(stub.bin, 'no-voice-marker') },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Web mode cannot start: a stub problem/);
+  assert.match(result.stderr, /Fix: stub fix/);
+  assert.match(result.stderr, /bash play\.sh -t/);
+  assert.equal(existsSync(join(dir, 'server-started')), false);
+  assert.equal(existsSync(join(stub.bin, 'argv.txt')), false, 'Claude Code must not start');
+});
+
+test('the terminal way still works when web mode is broken', () => {
+  const stub = withNode(stubClaude('2.1.311 (Claude Code)'));
+  const dir = brokenWeb();
+  const result = spawnSync('/bin/bash', [join(dir, 'play.sh'), '-t'], {
+    env: { ...process.env, PATH: `${stub.bin}:/usr/bin:/bin`, JSDND_TTS_MARKER: join(stub.bin, 'no-voice-marker') },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(stub.argv()[0], '/play');
+});
+
+test('without Node, web mode says so and names the terminal way', (t) => {
+  if (['/usr/bin/node', '/bin/node'].some((path) => existsSync(path))) return t.skip('Node is in a system folder here');
+  const stub = stubClaude('2.1.311 (Claude Code)');
+  const result = playWeb(stub.bin);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Node\.js was not found/);
+  assert.match(result.stderr, /bash play\.sh -t/);
 });
