@@ -62,6 +62,9 @@ export const playerFacing = [
   'quests/timeouts-cancellable.js',
   'quests/timeouts-debounce.js',
   'quests/style.js',
+  'web/public/app.js',
+  'web/public/model.js',
+  'web/public/panels.js',
 ];
 
 // Two English words in a row in a string or template is prose. SQL and markup are not prose, and the
@@ -81,6 +84,7 @@ export default [
       '.dev/**',
       'game/dice.js',
       'game/rolls.js',
+      'web/vendor/**',
       'tts/.venv/**',
       'tts/models/**',
     ],

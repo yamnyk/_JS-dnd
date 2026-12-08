@@ -9,3 +9,5 @@ game/rolls.js
 # Docs and markdown have their own formatter.
 *.md
 docs/
+# Vendored browser code is copied unchanged and checked by web/vendor.sha256.
+web/vendor/
