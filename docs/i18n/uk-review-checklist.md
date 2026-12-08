@@ -11,6 +11,7 @@ Rules to hold the text to:
 
 ## `setup.sh`
 
+- [ ] `web_failed`, `web_hint` : the two messages shown when the web mode check fails during setup ("Веб-режим поки не працюватиме, тому грай у терміналі командою: bash play.sh -t").
 - [ ] `tts_failed`, `tts_hint`, `tts_done` : the three messages of the optional voice install (`bash setup.sh --tts`), and the voice paragraph at the end of `README.uk.md`.
 
 ## `game/locales/uk.js`

@@ -13,13 +13,13 @@ Built for JS beginners who want to learn programming but are tired of gamified q
 **You need:** Node.js with `node:sqlite` support (Node 25.8.1 is what this was built on), and [Claude Code](https://claude.com/claude-code) 2.1.271 or later (the oldest version that works as designed; it was tested on 2.1.311) with a Claude plan. The game is played inside Claude Code, which becomes your Dungeon Master.
 
 1. Clone the repo and run `bash setup.sh` once. It checks Node, installs the code style tools with npm, asks once whether you want to play in English or Ukrainian, and creates your local save.
-2. Open the folder in Claude Code and type `/play`, or run `bash play.sh`, which starts Claude Code on Sonnet (cheaper per turn), approves the game commands for this launch only, and runs `/play` for you. The world itself is written once, at the start, by a stronger model (Opus). When the game has new commits, `/play` stops before it starts and tells you to run `git pull` in the game folder: do that, then start `/play` again. It never pulls for you, and it never stops you when you are offline or have changes of your own.
+2. Run `bash play.sh`. It prints an address on your own computer: open it in your browser. You get the real Claude Code terminal with your hero, a map, the place you are in, and the fight or the people around you next to it. It starts Claude Code on Sonnet (cheaper per turn), approves the game commands for this launch only, and runs `/play` for you. Prefer the plain terminal? Run `bash play.sh -t` (or `--terminal`), or open the folder in Claude Code and type `/play` yourself. If the page cannot start, `play.sh` says why and what to run, and `-t` always works. The world itself is written once, at the start, by a stronger model (Opus). When the game has new commits, `/play` stops before it starts and tells you to run `git pull` in the game folder: do that, then start `/play` again. It never pulls for you, and it never stops you when you are offline or have changes of your own.
 3. Build your hero: pick a race and a class (custom ones allowed), name them, and spend your points on abilities.
 4. The Master offers a few settings, from medieval to cyberpunk to Mad Max to a book or film world. Pick one, customize it, or write your own.
 5. The Master builds your world. Everyone gets the same number of places, people, and quests. The setting and the story are yours alone.
 6. Walk between places, talk to people, and take quests. Each quest names a file in the `player/` folder. You write your solution in it, in your own editor.
 7. Tell the Master when it is ready. The game runs your code first. If it passes, the Master reads it. Cheat and your honor drops. Be a jerk and people avoid you and roast you. Fix or keep the style problems the game points out.
-8. The bar at the bottom shows your hero (name, level, health, gold, items, and place) above their stamina. Stamina is your real 5 hour AI usage window. Past 60 percent your hero tires, and near the end they collapse until the window resets.
+8. In the browser the side panels show your hero (name, level, health, gold, items, abilities, honor, and place) and their stamina; in the terminal (`-t`) a bar at the bottom shows the same hero line above the stamina. Stamina is your real 5 hour AI usage window. Past 60 percent your hero tires, and near the end they collapse until the window resets.
 9. Beat every quest, then the final boss, and a page of your whole journey is built for you.
 
 The Master speaks the language you picked. To switch later, tell the Master in `/play`.
@@ -36,7 +36,8 @@ Never edit `game/dice.js` or `game/rolls.js`. The game fingerprints both, and a 
 
 | Part               | Choice                     | Why                                                                                                                            |
 | ------------------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Runtime            | Node.js                    | The player needs it anyway to run their own quest code. Built-in `node:sqlite` and `node:test` mean the game itself has zero npm dependencies.     |
+| Runtime            | Node.js                    | The player needs it anyway to run their own quest code. Built-in `node:sqlite` and `node:test` keep the game itself free of npm packages, except the four that web mode needs (below).     |
+| Web mode           | `node-pty`, `ws`, `@xterm/headless`, `@xterm/addon-serialize` on the server; xterm.js vendored in `web/vendor/` | `bash play.sh` runs the real Claude Code in a terminal on your machine and shows it in your browser on `127.0.0.1` with a one-time token. Nothing leaves your machine, and your Claude Code login is never touched. `bash setup.sh` installs the packages. `bash play.sh -t` needs none of them. |
 | Game database      | SQLite                     | Real SQL with joins, foreign keys, and recursive queries for the locations graph. Lives in a local file, no server to install. |
 | Dev notes database | SQLite, gitignored         | Separate from the game DB. Stores task state between sessions for whoever builds the game.                                     |
 | Setup              | One `setup.sh`             | Checks and installs what is needed. No Docker.                                                                                 |
@@ -106,7 +107,8 @@ Each plan has an epic issue on the board: [Plan 2](https://github.com/yamnyk/_JS
 
 ```bash
 bash setup.sh        # checks Node and node:sqlite, creates the game DB in data/
-bash play.sh         # starts Claude Code on Sonnet, approves the game commands for this launch only, runs /play
+bash play.sh         # opens the game as a page in your browser (Claude Code on Sonnet, game commands approved for this launch only, runs /play)
+bash play.sh -t      # the same in this terminal, as before
 bash setup.sh --tts  # also installs the optional voices (Piper), see "Reading NPC speech aloud"
 bash play.sh --tts   # like play.sh, and the NPCs are read aloud
 node --test          # runs the test suite
