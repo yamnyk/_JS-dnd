@@ -18,6 +18,7 @@ import xtermSerialize from '@xterm/addon-serialize';
 import { defaultGameDbPath, openGameDb } from '../game/db.js';
 import { webState, webStrings } from '../game/web-state.js';
 import { fixSpawnHelpers } from './check.js';
+import { linkBlock, styler } from './banner.js';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -307,8 +308,20 @@ async function main() {
     console.error('Usage: node web/server.js -- <command> [arguments]');
     process.exit(2);
   }
+  const tty = Boolean(process.stdout.isTTY);
+  const noColor = Boolean(process.env.NO_COLOR);
+  const style = styler({ tty, noColor });
   const server = await startServer({ command, args: process.argv.slice(split + 2) });
-  console.log(`Open this page in your browser to play:\n${server.url}\nStop the game with Ctrl+C in this window.`);
+  console.log(style.ok(`The local server is listening on 127.0.0.1:${server.port} (this computer only)`));
+  console.log(style.ok(`${command} is running in a terminal of its own`));
+  console.log(
+    linkBlock(server.url, {
+      tty,
+      noColor,
+      label: 'Open the game in your browser',
+      stop: 'Stop the game with Ctrl+C in this window.',
+    }),
+  );
   const quit = () => {
     server.close();
   };

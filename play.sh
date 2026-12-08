@@ -70,15 +70,20 @@ if [ -n "$TERMINAL" ]; then
   exec claude "${CLAUDE_ARGS[@]}"
 fi
 
-# Web mode needs Node and the packages that setup.sh installs. A problem stops here with the cause and the fix,
-# and the terminal way (-t) is named so nobody is stuck.
+# Web mode needs Node and the packages that setup.sh installs. Every finished step is printed, and a problem
+# stops here with the cause and the fix, naming the terminal way (-t) so nobody is stuck.
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then OK=$'\033[32m\xe2\x9c\x93\033[0m'; BOLD=$'\033[1m'; RESET=$'\033[0m'; else OK=$'\xe2\x9c\x93'; BOLD=""; RESET=""; fi
+echo "${BOLD}JS D&D${RESET}: starting web mode"
+echo "  $OK Claude Code ${VERSION:-found}"
 if ! command -v node >/dev/null 2>&1; then
   echo "Web mode cannot start: Node.js was not found." >&2
   echo "Fix: install Node.js (see README.md), then run: bash setup.sh" >&2
   echo "You can play in the terminal meanwhile: bash play.sh -t" >&2
   exit 1
 fi
-node "$HERE/web/check.js" || exit 1
+echo "  $OK Node.js $(node --version)"
+node "$HERE/web/check.js" --log || exit 1
 
-# The server runs the same Claude Code command inside a terminal of its own and shows it in the browser.
+# The server runs the same Claude Code command inside a terminal of its own, shows it in the browser, and prints
+# the address as a link.
 exec node "$HERE/web/server.js" -- claude "${CLAUDE_ARGS[@]}"

@@ -184,6 +184,33 @@ test('web mode is the default: the game opens as a page, and Claude Code gets th
   assert.deepEqual(stub.argv(), ['/play', '--model', 'sonnet', '--allowedTools', ALLOW]);
 });
 
+test('web mode prints a line for every finished step before the address, with no escape codes in a pipe', () => {
+  const stub = withNode(stubClaude('2.1.311 (Claude Code)'));
+  const result = playWeb(stub.bin);
+  assert.equal(result.status, 0, result.stderr);
+  const lines = result.stdout.split('\n');
+  const at = (pattern) => lines.findIndex((line) => pattern.test(line));
+  const steps = [
+    /Claude Code 2\.1\.311/,
+    /Node\.js v\d/,
+    /packages are installed/,
+    /terminal can be started/,
+    /local server is listening/,
+    /http:\/\/127/,
+  ];
+  const places = steps.map(at);
+  assert.ok(
+    places.every((n) => n >= 0),
+    `a step is missing: ${JSON.stringify(places)}`,
+  );
+  assert.deepEqual(
+    [...places].sort((a, b) => a - b),
+    places,
+    'the steps come in order, the address last',
+  );
+  assert.ok(!result.stdout.includes(String.fromCharCode(27)), 'no escape codes when the output is not a terminal');
+});
+
 test('-t and --terminal play in the terminal: no page, and the flag is not passed on', () => {
   for (const flag of ['-t', '--terminal']) {
     const stub = withNode(stubClaude('2.1.311 (Claude Code)'));

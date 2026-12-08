@@ -32,3 +32,14 @@ test('checkWeb names the missing packages and the fix', async () => {
 test('checkWeb passes in this repo, where the packages are installed', async () => {
   assert.equal(await checkWeb(), null);
 });
+
+test('checkWeb reports each finished check, in order, and stops reporting at the first problem', async () => {
+  const steps = [];
+  assert.equal(await checkWeb(undefined, { onStep: (text) => steps.push(text) }), null);
+  assert.equal(steps.length, 2);
+  assert.match(steps[0], /packages/);
+  assert.match(steps[1], /terminal/);
+  const none = [];
+  await checkWeb(mkdtempSync(join(tmpdir(), 'jsdnd-check-empty2-')), { onStep: (text) => none.push(text) });
+  assert.deepEqual(none, []);
+});

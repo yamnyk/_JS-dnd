@@ -5,7 +5,8 @@ What the automated tests cannot see: a real Claude Code, a real browser, and a r
 ## Start and stop
 
 - [ ] `bash setup.sh` finishes, and prints nothing about web mode when `node-pty` works.
-- [ ] `bash play.sh` prints one address (`http://127.0.0.1:<port>/?t=...`) and does not open a browser itself.
+- [ ] `bash play.sh` prints a check mark line for each finished step (Claude Code, Node.js, packages, terminal, server), then a link "Open the game in your browser" with the plain address under it, and does not open a browser itself.
+- [ ] The link is clickable in your terminal (iTerm2, Kitty, WezTerm, VS Code and others); in a terminal without hyperlinks the plain address under it can be clicked or copied.
 - [ ] Opening that address shows the terminal on the left and the panels on the right. The address bar becomes `http://127.0.0.1:<port>/` with no token in it.
 - [ ] Opening the same address without the token (type the port only) says "Open the address that play.sh printed." and shows no game.
 - [ ] Ctrl+C in the shell that ran `bash play.sh` ends the game, and no `claude` process is left (`pgrep -fl claude`).
