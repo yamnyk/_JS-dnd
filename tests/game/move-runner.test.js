@@ -53,6 +53,24 @@ test('deep equality works for arrays and objects', () => {
   assert.equal(bad.status, 'fail');
 });
 
+test('a result of -0 counts as the 0 a test expects, in count mode too', () => {
+  const tests = [
+    { args: [[1, -2, 0]], expected: [-1, 2, 0] },
+    { args: [-4, 2], expected: 0 },
+    { args: [{ a: 0 }], expected: { a: 0 } },
+  ];
+  const negate = `export function solve(x, y) {
+  if (Array.isArray(x)) return x.map((n) => -n);
+  if (typeof x === 'object') return { a: -x.a };
+  return x % y;
+}`;
+  assert.equal(run(negate, tests).status, 'pass');
+  assert.equal(run(negate, tests, { count: true }).status, 'pass');
+  assert.equal(validateMoveProblem(problem({ tests, reference: negate })).ok, true);
+  const wrong = run('export function solve() { return -1; }', [{ args: [], expected: 0 }]);
+  assert.equal(wrong.status, 'fail');
+});
+
 test('syntax errors, import throws, process.exit, and a missing solve are errors', () => {
   for (const code of [
     'export function solve( {',
