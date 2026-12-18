@@ -24,6 +24,19 @@ const raw = (error) => part('check.raw.message', { message: firstLine(error) });
 const show = (value) => (value === undefined ? 'undefined' : JSON.stringify(value));
 const call = (args) => `solve(${args.map(show).join(', ')})`;
 
+// The tests arrive through JSON.stringify, which writes -0 as 0, so an expected value is never -0. A result of -0
+// (from -n or a % b) would then never match the 0 the test wants, while both print as 0. So -0 counts as 0, also
+// inside plain arrays and objects.
+const withoutNegativeZero = (value) => {
+  if (Object.is(value, -0)) return 0;
+  if (Array.isArray(value)) return value.map(withoutNegativeZero);
+  if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withoutNegativeZero(item)]));
+  }
+  return value;
+};
+const matches = (got, expected) => isDeepStrictEqual(withoutNegativeZero(got), expected);
+
 function emit(result) {
   const line = `\n${token} ${JSON.stringify({ expected: '', got: '', message: '', ...result })}\n`;
   process.stdout.write(line, () => process.exit(0));
@@ -50,7 +63,7 @@ try {
         let threw = null;
         for (const { args, expected } of tests) {
           try {
-            if (isDeepStrictEqual(await mod.solve(...structuredClone(args)), expected)) passed++;
+            if (matches(await mod.solve(...structuredClone(args)), expected)) passed++;
           } catch (error) {
             threw ??= error;
           }
@@ -82,7 +95,7 @@ try {
           outcome = { status: 'error', message: part('check.solveThrew.message', { message: firstLine(error) }) };
           break;
         }
-        if (!isDeepStrictEqual(got, expected)) {
+        if (!matches(got, expected)) {
           const params = { call: call(args), wanted: show(expected), gave: show(got) };
           outcome = {
             status: 'fail',
